@@ -69,16 +69,3 @@ python -m pytest
 ```
 
 Os testes de `health` substituem a sessão real por uma sessão falsa. Assim, eles não alteram o MySQL existente.
-
-## Frequência (Sprint 3)
-
-Os endpoints de frequência documentados no Swagger incluem:
-
-- `POST /attendance` para registrar a frequência diária;
-- `GET /attendance` para consultar registros com filtros e paginação;
-- `GET /attendance/summary` e `GET /attendance/timeline` para dados agregados;
-- `GET /attendance/alerts` para alertas calculados sob demanda;
-- `GET /students/{student_id}/attendance/summary` e `/monthly` para o histórico individual;
-- `GET /classes/{class_id}/attendance/summary` para o resumo da turma.
-
-Os filtros de período usam limites inclusivos. A classificação é `Regular` (75% ou mais), `Atenção` (60% a menos de 75%), `Alerta` (abaixo de 60%) ou `Sem dados`. Os alertas não são persistidos em uma tabela: a API calcula a faixa percentual e registros consecutivos de ausência a cada consulta.
