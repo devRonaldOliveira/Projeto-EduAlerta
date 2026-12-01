@@ -1,15 +1,19 @@
+import logging
 from collections.abc import Generator
 
 from sqlalchemy import URL, create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
+logger = logging.getLogger(__name__)
 
-def build_database_url() -> URL:
+
+def build_database_url(settings=None) -> URL:
     """Monta a URL sem interpolar manualmente a senha na string."""
 
-    settings = get_settings()
+    settings = settings or get_settings()
     return URL.create(
         drivername="mysql+pymysql",
         username=settings.database_user,
@@ -20,9 +24,26 @@ def build_database_url() -> URL:
     )
 
 
+def build_engine_options(settings=None) -> dict[str, object]:
+    """Retorna opções adicionais sem alterar a conexão local padrão."""
+
+    settings = settings or get_settings()
+    options: dict[str, object] = {"pool_pre_ping": True}
+
+    if settings.database_ssl_ca:
+        options["connect_args"] = {
+            "ssl": {
+                "ca": settings.database_ssl_ca,
+            }
+        }
+
+    return options
+
+
+_settings = get_settings()
 engine = create_engine(
-    build_database_url(),
-    pool_pre_ping=True,
+    build_database_url(_settings),
+    **build_engine_options(_settings),
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
@@ -30,8 +51,25 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 def get_db() -> Generator[Session, None, None]:
     """Abre uma sessão por requisição e garante seu fechamento."""
 
-    db = SessionLocal()
+    db = None
     try:
+        db = SessionLocal()
         yield db
+    except SQLAlchemyError as exc:
+        logger.exception(
+            "Database session failure (%s): %s",
+            type(exc).__name__,
+            exc,
+        )
+        raise
     finally:
-        db.close()
+        if db is not None:
+            try:
+                db.close()
+            except SQLAlchemyError as exc:
+                logger.exception(
+                    "Database session close failure (%s): %s",
+                    type(exc).__name__,
+                    exc,
+                )
+                raise

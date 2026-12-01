@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     database_name: str
     database_user: str
     database_password: SecretStr
+    database_ssl_ca: str | None = None
 
     jwt_secret_key: SecretStr
     jwt_algorithm: str = "HS256"

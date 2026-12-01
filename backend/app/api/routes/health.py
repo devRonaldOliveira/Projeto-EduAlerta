@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,6 +10,7 @@ from app.schemas.health import HealthResponse
 
 
 router = APIRouter(tags=["health"])
+logger = logging.getLogger(__name__)
 
 """Endpoint de disponibilidade da API e do banco."""
 
@@ -24,6 +27,11 @@ def health(db: Session = Depends(get_db)) -> HealthResponse:
     try:
         db.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
+        logger.exception(
+            "Health database check failed (%s): %s",
+            type(exc).__name__,
+            exc,
+        )
         raise HTTPException(
             status_code=503,
             detail="Database unavailable",
