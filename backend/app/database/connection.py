@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Generator
+from pathlib import Path
 
 from sqlalchemy import URL, create_engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 def build_database_url(settings=None) -> URL:
@@ -30,14 +32,25 @@ def build_engine_options(settings=None) -> dict[str, object]:
     settings = settings or get_settings()
     options: dict[str, object] = {"pool_pre_ping": True}
 
-    if settings.database_ssl_ca:
+    ca_path = resolve_ssl_ca_path(settings.database_ssl_ca)
+    if ca_path:
         options["connect_args"] = {
             "ssl": {
-                "ca": settings.database_ssl_ca,
+                "ca": ca_path,
             }
         }
 
     return options
+
+
+def resolve_ssl_ca_path(value: str | None) -> str | None:
+    """Resolve o CA relativo à raiz do backend, sem alterar valores vazios."""
+
+    if not value:
+        return None
+
+    path = Path(value).expanduser()
+    return str(path if path.is_absolute() else BACKEND_ROOT / path)
 
 
 _settings = get_settings()

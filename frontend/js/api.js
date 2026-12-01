@@ -1,7 +1,8 @@
+const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 
-const API_HOST = window.location.hostname || "127.0.0.1";
-const API_PROTOCOL = window.location.protocol === "https:" ? "https:" : "http:";
-const API_BASE_URL = `${API_PROTOCOL}//${API_HOST}:8000`;
+const API_BASE_URL = isLocal
+  ? "http://127.0.0.1:8000"
+  : "https://projeto-edu-alerta.vercel.app";
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
