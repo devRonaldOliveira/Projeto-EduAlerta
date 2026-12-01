@@ -185,11 +185,28 @@ async function loadCases() {
     $('#details-description').textContent =
       valueOf(item, 'description') || 'Sem descrição disponível.';
 
-    $('#details-priority').textContent =
-      valueOf(item, 'priority') || 'Não definida';
+    const priority = valueOf(item, 'priority') || 'Não definida';
+    const status = valueOf(item, 'status') || 'Não definido';
+    const priorityNode = $('#details-priority');
+    const statusNode = $('#details-status');
 
-    $('#details-status').textContent =
-      valueOf(item, 'status') || 'Não definido';
+    priorityNode.textContent = priority;
+    priorityNode.className = `case-details-badge ${
+      ['alta', 'critica'].includes(normalize(priority))
+        ? 'priority-high'
+        : normalize(priority) === 'media'
+          ? 'priority-medium'
+          : 'priority-low'
+    }`;
+
+    statusNode.textContent = status;
+    statusNode.className = `case-details-badge ${
+      ['completed', 'concluido', 'concluida'].includes(normalize(status))
+        ? 'status-completed'
+        : ['in_progress', 'em andamento', 'em-andamento'].includes(normalize(status))
+          ? 'status-progress'
+          : 'status-pending'
+    }`;
 
     detailsModal.hidden = false;
     document.body.style.overflow = 'hidden';

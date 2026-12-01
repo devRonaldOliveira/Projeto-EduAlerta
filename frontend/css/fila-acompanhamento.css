@@ -130,3 +130,29 @@
   border-radius: 8px;
   cursor: pointer;
 }
+
+/* Organização visual dos detalhes do caso. */
+.case-details-modal{width:min(100%,660px);max-height:min(90vh,720px);border:1px solid #dce5ef;border-radius:18px;color:#1d2c40;box-shadow:0 24px 70px rgba(5,34,72,.24)}
+.case-details-header{padding:22px 26px;background:#f7faff;border-bottom:1px solid #e5ebf1}
+.case-details-header h2{color:#173454;font-size:22px;line-height:1.25;font-weight:750}
+.case-details-close{width:34px;height:34px;display:grid;place-items:center;border:1px solid #d9e3ed;border-radius:9px;color:#536d89;font-size:24px;line-height:1;background:#fff;transition:background .2s,color .2s}
+.case-details-close:hover{background:#edf4ff;color:#174e83}
+.case-details-close:focus-visible{outline:3px solid #91bcff;outline-offset:2px}
+.case-details-content{padding:24px 26px 26px;display:grid;gap:18px}
+.case-details-student{margin:0;padding:17px 18px;background:#f5f8fc;border:1px solid #e1e9f2;border-radius:12px}
+.case-details-student h3{margin:0 0 12px;color:#1b3859;font-size:20px;line-height:1.3;font-weight:750}
+.case-details-student p{display:inline-flex;align-items:center;gap:5px;margin:0 18px 0 0;color:#68788d;font-size:12px}
+.case-details-student p span{color:#334b66;font-weight:700}
+.case-details-field{margin:0;padding:0 2px}
+.case-details-field strong{display:block;margin-bottom:7px;color:#536d89;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.case-details-field p{margin:0;color:#243a54;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.case-details-student + .case-details-field{padding-bottom:17px;border-bottom:1px solid #edf1f5}
+.case-details-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+.case-details-meta p{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:11px 12px;background:#fbfcfe;border:1px solid #e3eaf2;border-radius:10px;color:#536d89;font-size:12px;font-weight:700}
+.case-details-badge{display:inline-flex;align-items:center;justify-content:center;min-height:25px;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:750;white-space:nowrap}
+.case-details-badge.priority-high{background:#fde9e9;color:#b82d31}.case-details-badge.priority-medium{background:#fff2d8;color:#ac7308}.case-details-badge.priority-low{background:#e4f8ef;color:#187a56}
+.case-details-badge.status-pending{background:#fff2d8;color:#ac7308}.case-details-badge.status-progress{background:#e2efff;color:#1757ad}.case-details-badge.status-completed{background:#e4f8ef;color:#187a56}
+.case-details-footer{padding:16px 26px;border-top:1px solid #e5ebf1;border-bottom:0;background:#fff}
+.case-details-footer button{border:1px solid #6e8bdb;background:#edf1ff;color:#2445a2;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700}
+.case-details-footer button:hover{background:#e0e8ff}
+@media(max-width:560px){.modal-overlay{padding:12px}.case-details-modal{max-height:calc(100vh - 24px);border-radius:14px}.case-details-header{padding:18px}.case-details-header h2{font-size:19px}.case-details-content{padding:18px;gap:15px}.case-details-student{padding:15px}.case-details-student h3{font-size:18px}.case-details-student p{display:flex;margin:5px 0 0}.case-details-meta{grid-template-columns:1fr}.case-details-footer{padding:14px 18px}.case-details-footer button{width:100%}}
