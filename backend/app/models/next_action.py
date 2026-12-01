@@ -46,6 +46,11 @@ class NextAction(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[NextActionStatus] = mapped_column(
-        Enum(NextActionStatus, native_enum=True), nullable=False
+        Enum(
+            NextActionStatus,
+            native_enum=True,
+            values_callable=lambda enum: [item.value for item in enum],
+        ),
+        nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

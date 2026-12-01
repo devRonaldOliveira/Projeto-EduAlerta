@@ -7,6 +7,8 @@
   <title>Configurações | EduAlerta</title>
   <link rel="stylesheet" href="../css/dashboard.css">
   <link rel="stylesheet" href="../css/configuracoes.css">
+  <script src="../js/api.js" defer></script>
+  <script src="../js/auth.js" defer></script>
   <script src="../js/notificacoes.js" defer></script>
   <script src="../js/configuracoes.js" defer></script>
 </head>
@@ -23,7 +25,7 @@
         <a class="nav-link" href="historico-indicadores.html"><span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/relatorios.svg" alt="" width="28" height="28"></span>Relatórios</a>
         <a class="nav-link active" href="configuracoes.html" aria-current="page"><span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/configuracoes.svg" alt="" width="28" height="28"></span>Configurações</a>
       </nav>
-      <div class="sidebar-bottom"><a class="nav-link" href="login.html" aria-label="Voltar ao login na prévia"><span class="nav-icon" aria-hidden="true">↪</span>Sair <span class="nav-hint">(prévia)</span></a></div>
+      <div class="sidebar-bottom"><a class="nav-link" href="login.html" data-logout aria-label="Sair da conta"><span class="nav-icon" aria-hidden="true">↪</span>Sair</a></div>
     </aside>
     <div class="content-area">
       <header class="topbar settings-topbar">
@@ -31,15 +33,15 @@
         <div class="header-heading"><p class="eyebrow">Preferências do sistema</p><h1>Configurações</h1><p>Gerencie as preferências e configurações do sistema</p></div>
         <div class="header-actions">
           <div class="dropdown-wrap"><button id="notifications-button" class="notification-button" type="button" aria-expanded="false" aria-controls="notifications-panel" aria-label="Abrir notificações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.93 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span class="notification-dot" aria-hidden="true"></span></button><div id="notifications-panel" class="dropdown-panel" hidden role="status">Nenhuma notificação disponível no momento.</div></div>
-          <div class="dropdown-wrap"><button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" aria-hidden="true">SA</span><span class="account-caption"><strong>Secretaria de Educação</strong><small>Prefeitura do Recife</small></span><span class="chevron" aria-hidden="true">⌄</span></button><div id="account-panel" class="dropdown-panel account-panel" hidden><p>Esta conta é apenas ilustrativa.</p><a href="login.html">Voltar ao login</a></div></div>
+          <div class="dropdown-wrap"><button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" id="header-user-avatar" aria-hidden="true">—</span><span class="account-caption"><strong id="header-user-name">Carregando...</strong><small id="header-user-role">Função não informada</small></span><span class="chevron" aria-hidden="true">⌄</span></button><div id="account-panel" class="dropdown-panel account-panel" hidden><p id="account-user-email">E-mail não informado</p><a href="login.html" data-logout>Sair da conta</a></div></div>
         </div>
       </header>
       <main id="main-content" class="main-content settings-main">
         <section class="settings-card" aria-labelledby="profile-title">
           <h2 id="profile-title">Perfil</h2>
           <div class="settings-profile">
-            <span class="settings-user-avatar" aria-hidden="true">SA</span>
-            <div><strong>Administrador</strong><p>Secretaria de Educação</p><small>Prefeitura do Recife</small></div>
+            <span class="settings-user-avatar" id="settings-user-avatar" aria-hidden="true">—</span>
+            <div><strong id="settings-user-name">Carregando...</strong><p id="settings-user-role">Função não informada</p><small id="settings-user-organization" hidden></small></div>
           </div>
         </section>
         <section class="settings-card" aria-labelledby="notifications-title">
@@ -53,7 +55,7 @@
         <section class="settings-card" aria-labelledby="preferences-title">
           <h2 id="preferences-title">Preferências do sistema</h2>
           <div class="settings-preferences">
-            <div class="settings-field"><label for="language">Idioma</label><select id="language" aria-describedby="language-note"><option value="pt-BR">Português (Brasil)</option></select><small id="language-note" class="settings-field-note">Português (Brasil) é o idioma disponível.</small></div>
+            <div class="settings-field"><label for="language">Idioma</label><select id="language" aria-describedby="language-note" disabled><option value="pt-BR">Português (Brasil)</option></select><small id="language-note" class="settings-field-note">Português (Brasil) é o único idioma disponível.</small></div>
             <div class="settings-field"><label for="appearance">Exibição</label><select id="appearance"><option value="padrao">Padrão</option><option value="alto-contraste">Alto contraste</option></select></div>
           </div>
         </section>

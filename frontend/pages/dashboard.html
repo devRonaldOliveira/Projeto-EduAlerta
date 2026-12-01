@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#052a62">
   <title>Dashboard | EduAlerta</title>
   <link rel="stylesheet" href="../css/dashboard.css">
+  <script src="../js/api.js" defer></script>
+  <script src="../js/auth.js" defer></script>
   <script src="../js/notificacoes.js" defer></script>
   <script src="../js/dashboard.js" defer></script>
 </head>
@@ -37,8 +39,13 @@
         <span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/configuracoes.svg" alt="" width="28" height="28"></span>Configurações
     </a>
 
-</nav>
-      <div class="sidebar-bottom"><a class="nav-link" href="login.html" aria-label="Voltar ao login na prévia"><span class="nav-icon" aria-hidden="true">↪</span>Sair <span class="nav-hint">(prévia)</span></a></div>
+    </nav>
+    <div class="sidebar-bottom">
+      <a class="nav-link" href="login.html" data-logout aria-label="Sair da conta">
+        <span class="nav-icon" aria-hidden="true">↪</span>
+        Sair
+      </a>
+    </div>
     </aside>
 
     <div class="content-area">
@@ -47,7 +54,23 @@
         <div class="header-heading"><p class="eyebrow">Visão geral</p><h1>Dashboard</h1><p>Acompanhamento da frequência escolar</p></div>
         <div class="header-actions">
           <div class="dropdown-wrap"><button id="notifications-button" class="notification-button" type="button" aria-expanded="false" aria-controls="notifications-panel" aria-label="Abrir notificações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.93 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span class="notification-dot" aria-hidden="true"></span></button><div id="notifications-panel" class="dropdown-panel" hidden role="status">As notificações serão exibidas quando a API estiver conectada.</div></div>
-          <div class="dropdown-wrap"><button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" aria-hidden="true">SA</span><span class="account-caption"><strong>Secretaria de Educação</strong><small>Prefeitura do Recife</small></span><span class="chevron" aria-hidden="true">⌄</span></button><div id="account-panel" class="dropdown-panel account-panel" hidden><p>Prévia da interface — usuário não autenticado.</p><a href="login.html">Voltar ao login</a></div></div>
+          <div class="dropdown-wrap">
+              <button id="account-button" class="account-button"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="account-panel">
+
+                <span class="avatar" id="user-avatar" aria-hidden="true">CO</span>
+                <span class="account-caption">
+                  <strong id="user-name">Carregando...</strong>
+                  <small id="user-role">Coordenador</small>
+                </span>
+                <span class="chevron" aria-hidden="true">⌄</span>
+              </button>
+              <div id="account-panel" class="dropdown-panel account-panel" hidden>
+                <p id="account-user-email">Carregando usuário...</p>
+                <a href="login.html" data-logout>Sair da conta</a>
+              </div>
         </div>
       </header>
 

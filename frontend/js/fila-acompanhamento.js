@@ -1,6 +1,4 @@
 // EduAlerta — Fila de Acompanhamento (prévia de interface).
-// Não contém dados inventados nem define regras de risco: classificação vem da API.
-// Para integrar depois: window.EduAlertaFila.setAlertas(listaDeAlertas).
 (() => {
   'use strict';
   const $ = (selector) => document.querySelector(selector);
@@ -10,6 +8,7 @@
   const tbody = $('#alerts-body');
   const search = $('#queue-search');
   const tabs = Array.from(document.querySelectorAll('[data-filter]'));
+  const detailsModal = $('#case-details-modal');
   const pageSize = 10;
   let allAlerts = [];
   let loaded = false;
@@ -17,6 +16,8 @@
   let dataError = '';
   let selectedFilter = 'todos';
   let page = 1;
+  let total = 0;
+  let totalPages = 0;
   let toastTimer;
 
   const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -44,6 +45,19 @@
       button.setAttribute('aria-expanded', 'false');
     }
   }
+  function renderAuthenticatedHeader(user) {
+    const name = String(user?.name || 'Nome não informado');
+    const role = String(user?.role || 'Função não informada');
+    const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('') || '—';
+    const account = document.getElementById('account-button');
+    account.querySelector('.avatar').textContent = initials;
+    account.querySelector('.account-caption strong').textContent = name;
+    account.querySelector('.account-caption small').textContent = role;
+    const email = document.querySelector('#account-panel p');
+    if (email) email.textContent = String(user?.email || 'E-mail não informado');
+  }
+  window.addEventListener('auth:authenticated', () => renderAuthenticatedHeader(window.EduAlertaAuth?.user));
+  if (window.EduAlertaAuth?.user) renderAuthenticatedHeader(window.EduAlertaAuth.user);
   for (const [buttonId, panelId] of [['notifications-button','notifications-panel'],['account-button','account-panel']]) {
     document.getElementById(buttonId).addEventListener('click', (event) => {
       event.stopPropagation();
@@ -76,32 +90,62 @@
     button.addEventListener('click', () => message(`A seção “${button.dataset.future}” será adicionada nas próximas etapas do EduAlerta.`));
   });
 
-  function updateTotals() {
-    const totals = {todos:allAlerts.length, alto:count(allAlerts,isHigh), atencao:count(allAlerts,isAttention), novos:count(allAlerts,isNew)};
-    const shown = (number) => loaded ? number.toLocaleString('pt-BR') : '—';
-    for (const key of Object.keys(totals)) {
-      document.getElementById(`count-${key}`).textContent = `(${shown(totals[key])})`;
-    }
-    for (const [elementId, number] of [['metric-alto',totals.alto], ['metric-atencao',totals.atencao], ['metric-queda',count(allAlerts,hasRecentFall)]]) {
-      const element = document.getElementById(elementId);
-      element.textContent = shown(number);
-      element.setAttribute('aria-label',loaded ? String(number) : 'Dado não disponível');
-    }
-    $('#queue-data-label').textContent = dataStatus === 'loading' ? 'Carregando alertas…' :
-      dataStatus === 'error' ? 'Não foi possível carregar os alertas' :
-      loaded ? 'Informações atualizadas' : 'Os dados ainda não estão disponíveis';
+ function updateTotals() {
+  $('#count-todos').textContent = loaded
+    ? `(${total.toLocaleString('pt-BR')})`
+    : '(—)';
+
+  $('#count-pending').textContent = '(—)';
+  $('#count-in_progress').textContent = '(—)';
+  $('#count-completed').textContent = '(—)';
+
+  $('#queue-data-label').textContent =
+    dataStatus === 'loading' ? 'Carregando casos…' :
+    dataStatus === 'error' ? 'Não foi possível carregar os casos' :
+    loaded ? 'Informações atualizadas' : 'Os casos ainda não estão disponíveis';
+}
+async function loadCases() {
+  dataStatus = 'loading';
+  dataError = '';
+  loaded = false;
+  render();
+
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+
+  if (selectedFilter !== 'todos') {
+    params.set('status', selectedFilter);
   }
-  function getFiltered() {
-    const query = normalize(search.value);
-    return allAlerts.filter((a) => {
-      const matchesFilter = selectedFilter === 'todos' ||
-        (selectedFilter === 'alto' && isHigh(a)) ||
-        (selectedFilter === 'atencao' && isAttention(a)) ||
-        (selectedFilter === 'novos' && isNew(a));
-      const haystack = normalize([valueOf(a,'nome','aluno'),valueOf(a,'escola'),valueOf(a,'matricula'),valueOf(a,'sinal','motivo')].join(' '));
-      return matchesFilter && (!query || haystack.includes(query));
-    });
+
+  const query = search.value.trim();
+  if (query) {
+    params.set('search', query);
   }
+
+  try {
+    const response = await window.EduAlertaAPI.get(
+      `/follow-up-cases?${params.toString()}`
+    );
+
+    allAlerts = Array.isArray(response.items) ? response.items : [];
+    total = response.total ?? 0;
+    totalPages = response.total_pages ?? 0;
+    loaded = true;
+    dataStatus = 'success';
+
+    render();
+  } catch (error) {
+    allAlerts = [];
+    total = 0;
+    totalPages = 0;
+    dataStatus = 'error';
+    dataError = error.message || 'Não foi possível carregar os casos.';
+    render();
+  }
+}
+
   function createElement(tag, className, text) {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -125,74 +169,225 @@
     tr.append(td);
     tbody.append(tr);
   }
-  function appendAlert(a) {
+    function openCaseDetails(item) {
+    $('#details-student-name').textContent =
+      valueOf(item, 'student_name') || 'Não informado';
+
+    $('#details-enrollment').textContent =
+      valueOf(item, 'enrollment_code') || '—';
+
+    $('#details-class').textContent =
+      valueOf(item, 'class_name') || '—';
+
+    $('#details-title').textContent =
+      valueOf(item, 'title') || 'Caso sem título';
+
+    $('#details-description').textContent =
+      valueOf(item, 'description') || 'Sem descrição disponível.';
+
+    $('#details-priority').textContent =
+      valueOf(item, 'priority') || 'Não definida';
+
+    $('#details-status').textContent =
+      valueOf(item, 'status') || 'Não definido';
+
+    detailsModal.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeCaseDetails() {
+    detailsModal.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  $('#case-details-close').addEventListener('click', closeCaseDetails);
+  $('#case-details-close-footer').addEventListener('click', closeCaseDetails);
+
+  detailsModal.addEventListener('click', (event) => {
+    if (event.target === detailsModal) closeCaseDetails();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !detailsModal.hidden) {
+      closeCaseDetails();
+    }
+  });
+  function appendAlert(item) {
     const tr = createElement('tr');
-    const name = valueOf(a,'nome','aluno') || 'Não informado';
-    const matricula = valueOf(a,'matricula');
-    const className = valueOf(a,'turma');
+
+    const name = valueOf(item, 'student_name') || 'Não informado';
+    const enrollment = valueOf(item, 'enrollment_code');
+    const className = valueOf(item, 'class_name');
+    const title = valueOf(item, 'title') || 'Caso sem título';
+    const priority = normalize(valueOf(item, 'priority'));
+    const status = normalize(valueOf(item, 'status'));
+
+    // Aluno
     const studentCell = createElement('td');
-    const student = createElement('div','queue-student');
-    const initials = name.split(/\s+/).slice(0,2).map((w) => w.charAt(0)).join('').toUpperCase();
-    student.append(createElement('span','queue-initials',initials),createElement('div'));
-    student.lastChild.append(createElement('strong','',name),createElement('small','',[className,matricula].filter(Boolean).join(' · ') || 'Informação não disponível'));
+    const student = createElement('div', 'queue-student');
+    const initials = name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word.charAt(0))
+      .join('')
+      .toUpperCase();
+
+    student.append(createElement('span', 'queue-initials', initials));
+    student.append(createElement('div'));
+
+    student.lastChild.append(
+      createElement('strong', '', name),
+      createElement(
+        'small',
+        '',
+        enrollment || 'Matrícula não disponível'
+      )
+    );
+
     studentCell.append(student);
     tr.append(studentCell);
-    tr.append(createElement('td','',valueOf(a,'escola') || '—'));
-    tr.append(createElement('td','',valueOf(a,'sinal','motivo') || '—'));
-    tr.append(createElement('td','',formatDate(valueOf(a,'data'))));
+
+    // Turma
+    tr.append(createElement('td', '', className || '—'));
+
+    // Título do caso
+    tr.append(createElement('td', '', title));
+
+    // Prioridade
+    const priorityCell = createElement('td');
+    const priorityLabels = {
+      baixa: 'Baixa',
+      media: 'Média',
+      alta: 'Alta',
+      critica: 'Crítica',
+    };
+
+    priorityCell.append(
+      createElement(
+        'span',
+        `queue-status ${priority}`,
+        priorityLabels[priority] || 'Não definida'
+      )
+    );
+    tr.append(priorityCell);
+
+    // Status
     const statusCell = createElement('td');
-    const statusLabel = valueOf(a,'nivel','risco','status') || 'Em análise';
-    statusCell.append(createElement('span',`queue-status ${isHigh(a)?'alto':isAttention(a)?'atencao':isNew(a)?'novo':''}`,statusLabel));
+    const statusLabels = {
+      pending: 'Pendente',
+      in_progress: 'Em andamento',
+      completed: 'Concluído',
+    };
+
+    statusCell.append(
+      createElement(
+        'span',
+        `queue-status ${status}`,
+        statusLabels[status] || 'Não definido'
+      )
+    );
     tr.append(statusCell);
+
+    // Ação — por enquanto, sem link até definirmos a tela de detalhes do caso
     const actionCell = createElement('td');
-    const identifier = valueOf(a,'studentId','alunoId','estudanteId','idEstudante','matricula');
-    let action;
-    if (identifier) {
-      action = createElement('a','queue-action','Ver perfil');
-      action.href = `perfil-aluno.html?id=${encodeURIComponent(identifier)}`;
-      action.setAttribute('aria-label', `Ver perfil de ${name}`);
-    } else {
-      action = createElement('button','queue-action','Perfil indisponível');
-      action.type = 'button';
-      action.disabled = true;
-      action.title = 'O estudante não possui identificador para abrir o perfil.';
-    }
-    actionCell.append(action);tr.append(actionCell);
+    const action = createElement('button', 'queue-action', 'Detalhes');
+    action.type = 'button';
+    action.addEventListener('click', () => openCaseDetails(item));  
+    actionCell.append(action);
+    tr.append(actionCell);
+
     tbody.append(tr);
   }
-  function render() {
-    updateTotals();
-    const filtered = getFiltered();
-    const pageCount = Math.max(1,Math.ceil(filtered.length/pageSize));
-    page = Math.max(1, Math.min(page,pageCount));
-    tbody.replaceChildren();
-    if (!loaded && dataStatus === 'loading') appendEmptyRow('Carregando alertas…','Aguarde a resposta do serviço de acompanhamento.');
-    else if (!loaded && dataStatus === 'error') appendEmptyRow('Não foi possível carregar os alertas',dataError || 'Tente novamente quando o serviço estiver disponível.');
-    else if (!loaded) appendEmptyRow('Ainda não há alertas para exibir','Quando as informações estiverem disponíveis, os alertas aparecerão aqui.');
-    else if (!filtered.length) appendEmptyRow('Nenhum alerta encontrado','Tente outro termo ou altere o filtro.');
-    else filtered.slice((page-1)*pageSize,page*pageSize).forEach(appendAlert);
-    $('#results-summary').textContent = !loaded ? dataStatus === 'loading' ? 'Carregando alertas…' : dataStatus === 'error' ? 'Erro ao carregar alertas' : 'Os alertas ainda não estão disponíveis' : `${filtered.length.toLocaleString('pt-BR')} alerta(s) encontrado(s)`;
-    const pagination = $('#queue-pagination');
-    pagination.hidden = !loaded || filtered.length === 0;
-    if (!pagination.hidden) {
-      const start = (page-1)*pageSize+1;
-      const end = Math.min(page*pageSize, filtered.length);
-      $('#page-summary').textContent = `Mostrando ${start} a ${end} de ${filtered.length.toLocaleString('pt-BR')}`;
-      $('#page-number').textContent = `Página ${page} de ${pageCount}`;
-      $('#page-prev').disabled = page === 1;
-      $('#page-next').disabled = page === pageCount;
-    }
+ function render() {
+  updateTotals();
+
+  const pageCount = Math.max(1, totalPages);
+  tbody.replaceChildren();
+
+  if (dataStatus === 'loading') {
+    appendEmptyRow(
+      'Carregando casos…',
+      'Aguarde a resposta do serviço de acompanhamento.'
+    );
+  } else if (dataStatus === 'error') {
+    appendEmptyRow(
+      'Não foi possível carregar os casos',
+      dataError || 'Tente novamente quando o serviço estiver disponível.'
+    );
+  } else if (!loaded || total === 0) {
+    appendEmptyRow(
+      'Nenhum caso encontrado',
+      'Tente outro termo ou altere o filtro.'
+    );
+  } else {
+    allAlerts.forEach(appendAlert);
   }
-  tabs.forEach((tab) => tab.addEventListener('click', () => {
-    selectedFilter = tab.dataset.filter;
-    page = 1;
-    tabs.forEach((item) => {
-      const active = item === tab;
-      item.classList.toggle('active',active);
-      item.setAttribute('aria-pressed',String(active));
-    });
-    render();
-  }));
+
+  $('#results-summary').textContent =
+    dataStatus === 'loading' ? 'Carregando casos…' :
+    dataStatus === 'error' ? 'Erro ao carregar casos' :
+    `${total.toLocaleString('pt-BR')} caso(s) encontrado(s)`;
+
+  const pagination = $('#queue-pagination');
+  pagination.hidden = !loaded || total === 0 || totalPages <= 1;
+
+  if (!pagination.hidden) {
+    const start = (page - 1) * pageSize + 1;
+    const end = Math.min(page * pageSize, total);
+
+    $('#page-summary').textContent =
+      `Mostrando ${start} a ${end} de ${total.toLocaleString('pt-BR')}`;
+    $('#page-number').textContent = `Página ${page} de ${pageCount}`;
+    $('#page-prev').disabled = page <= 1;
+    $('#page-next').disabled = page >= pageCount;
+  }
+}
+ tabs.forEach((tab) => tab.addEventListener('click', () => {
+  selectedFilter = tab.dataset.filter;
+  page = 1;
+
+  tabs.forEach((item) => {
+    const active = item === tab;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-pressed', String(active));
+  });
+
+  loadCases();
+}));
+
+search.addEventListener('input', () => {
+  page = 1;
+  loadCases();
+});
+
+$('#show-all').addEventListener('click', () => {
+  search.value = '';
+  selectedFilter = 'todos';
+  page = 1;
+
+  tabs.forEach((tab) => {
+    const active = tab.dataset.filter === 'todos';
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-pressed', String(active));
+  });
+
+  loadCases();
+  $('#lista-alertas').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+$('#page-prev').addEventListener('click', () => {
+  if (page > 1) {
+    page--;
+    loadCases();
+  }
+});
+
+$('#page-next').addEventListener('click', () => {
+  if (page < totalPages) {
+    page++;
+    loadCases();
+  }
+});
   search.addEventListener('input', () => {page=1;render();});
   $('#show-all').addEventListener('click', () => {
     tabs.find((tab) => tab.dataset.filter === 'todos').click();
@@ -203,7 +398,6 @@
   $('#page-prev').addEventListener('click', () => {page--;render();});
   $('#page-next').addEventListener('click', () => {page++;render();});
   // Integração futura: lista com {nome, matricula, turma, escola, sinal, data, nivel, novo, quedaRecente}.
-  // Nenhum endpoint foi presumido: a equipe pode usar esta função após obter os dados da API.
   window.EduAlertaFila = Object.freeze({
     setCarregando() {allAlerts=[];loaded=false;dataStatus='loading';dataError='';window.EduAlertaNotificacoes?.setNotificacoes([]);render();},
     setErro(error) {allAlerts=[];loaded=false;dataStatus='error';dataError=String(error||'Tente novamente quando o serviço estiver disponível.');window.EduAlertaNotificacoes?.setErro(dataError);render();},
@@ -225,5 +419,5 @@
       })));
     }
   });
-  render();
+  loadCases();
 })();

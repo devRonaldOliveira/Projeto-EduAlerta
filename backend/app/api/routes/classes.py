@@ -6,9 +6,14 @@ from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.schemas.class_schema import ClassCreate, ClassResponse, ClassUpdate
 from app.services.class_service import ClassService, DuplicateClassNameError
+from app.core.dependencies import get_current_user
 
 
-router = APIRouter(prefix="/classes", tags=["classes"])
+router = APIRouter(
+    prefix="/classes",
+    tags=["classes"],
+    dependencies=[Depends(get_current_user)],
+)
 DbSession = Annotated[Session, Depends(get_db)]
 
 """Rotas de consulta de turmas."""

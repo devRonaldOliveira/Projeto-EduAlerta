@@ -1,365 +1,130 @@
-// EduAlerta — Histórico e Indicadores (HTML, CSS e JavaScript puro).
-// Dados exibidos inicialmente são EXEMPLOS EXTRAÍDOS DO FIGMA, não dados reais.
-// Para integrar à API: window.EduAlertaRelatorios.setDados({ resumo, escolas, turmas, distribuicao, evolucao })
-// Para abrir sem os exemplos: historico-indicadores.html?modo=real
+// EduAlerta - Relatórios integrados à API.
 (() => {
   'use strict';
-  const $ = (s) => document.querySelector(s);
-  const node = (tag, className = '', value) => {
-    const el = document.createElement(tag);
-    if (className) el.className = className;
-    if (value !== undefined) el.textContent = String(value);
-    return el;
-  };
-  const example = {
-    resumo: { frequencia: 91.8, risco: 558, escolas: 42,
-      notaFrequencia: 'Exemplo comparativo de frequência',
-      notaRisco: 'Exemplo comparativo de alunos em risco',
-      notaEscolas: 'Exemplo ilustrativo da rede municipal' },
-    escolas: [
-      { nome: 'EM Prof. Antônio Farias', frequencia: 96.2 },
-      { nome: 'EM Poeta João Cabral', frequencia: 92.7 },
-      { nome: 'EM Bomba do Hemetério', frequencia: 89.3 },
-      { nome: 'EM Professor Cícero Dias', frequencia: 87.1 },
-      { nome: 'EM Dom Helder Câmara', frequencia: 84.6 }
-    ],
-    distribuicao: { alto: 237, atencao: 558, regular: 2052 },
-    turmas: [
-      { turma: '6º Ano A', escola: 'EM Dom Helder Câmara', frequencia: 95.2, atencao: 3, total: 28 },
-      { turma: '6º Ano B', escola: 'EM Prof. Antônio Farias', frequencia: 92.1, atencao: 5, total: 30 },
-      { turma: '7º Ano A', escola: 'EM Poeta João Cabral', frequencia: 88.4, atencao: 7, total: 29 },
-      { turma: '8º Ano A', escola: 'EM Prof. Antônio Farias', frequencia: 85.7, atencao: 9, total: 32 },
-      { turma: '9º Ano A', escola: 'EM Dom Helder Câmara', frequencia: 82.6, atencao: 11, total: 27 }
-    ],
-    // A curva abaixo é uma referência visual aproximada: NÃO é série histórica real.
-    evolucao: []
-  };
-  let demo = new URLSearchParams(location.search).get('modo') !== 'real' && !window.EDUALERTA_REPORTS_DATA;
-  let data = demo ? example : {resumo:{},escolas:[],turmas:[],estudantes:[],distribuicao:{},evolucao:[]};
-  let toastTimer;
-  function toast(message) {
-    const t = $('#toast'); t.textContent = message; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
+  const $ = (selector) => document.querySelector(selector);
+  const node = (tag, className = '', value) => { const element = document.createElement(tag); if (className) element.className = className; if (value !== undefined) element.textContent = String(value); return element; };
+  const number = (value) => { if (value === undefined || value === null || value === '') return null; const parsed = Number(String(value).replace('%', '').replace(',', '.')); return Number.isFinite(parsed) ? parsed : null; };
+  const fmt = (value) => number(value) === null ? '—' : number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const percent = (value) => number(value) === null ? '—' : `${number(value).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  const unique = (values) => [...new Set(values.filter(Boolean).map(String))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const state = { classes: [], students: [], rows: [], resumo: {}, distribuicao: {}, evolucao: [], loading: false, error: null, requestId: 0 };
+  const classFilter = $('#filter-class'), studentFilter = $('#filter-student'), periodFilter = $('#filter-period'), statusFilter = $('#filter-attendance-status');
+  function renderAuthenticatedHeader(user) {
+    const name = String(user?.name || 'Nome não informado');
+    const role = String(user?.role || 'Função não informada');
+    const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('') || '—';
+    const account = $('#account-button');
+    account.querySelector('.avatar').textContent = initials;
+    account.querySelector('.account-caption strong').textContent = name;
+    account.querySelector('.account-caption small').textContent = role;
+    const email = $('#account-panel p');
+    if (email) email.textContent = String(user?.email || 'E-mail não informado');
   }
-  const sidebar = $('#sidebar');
-  const toggle = $('#toggle-sidebar');
-  const pairs = [['notifications-button','notifications-panel'], ['account-button','account-panel']];
-  function closeMenus() {
-    for (const [button,panel] of pairs) {
-      $(`#${panel}`).hidden = true;
-      $(`#${button}`).setAttribute('aria-expanded','false');
-    }
-  }
-  for (const [button,panel] of pairs) {
-    $(`#${button}`).addEventListener('click', e => {
-      e.stopPropagation();
-      const p = $(`#${panel}`), opening = p.hidden;
-      closeMenus(); p.hidden = !opening;
-      $(`#${button}`).setAttribute('aria-expanded',String(opening));
-    });
-  }
-  toggle.addEventListener('click', () => {
-    const open = sidebar.classList.toggle('is-open');
-    toggle.setAttribute('aria-expanded',String(open));
-    toggle.setAttribute('aria-label',open?'Fechar navegação':'Abrir navegação');
-  });
-  document.addEventListener('click', e => {
-    if (!e.target.closest('.dropdown-wrap')) closeMenus();
-    if (innerWidth <= 740 && sidebar.classList.contains('is-open') && !sidebar.contains(e.target) && !toggle.contains(e.target)) {
-      sidebar.classList.remove('is-open'); toggle.setAttribute('aria-expanded','false');
-    }
-  });
-  document.addEventListener('keydown',e => {
-    if (e.key === 'Escape') {closeMenus(); sidebar.classList.remove('is-open');toggle.setAttribute('aria-expanded','false');}
-  });
-  document.querySelectorAll('[data-future]').forEach(b => b.addEventListener('click', () => toast(`A seção “${b.dataset.future}” ainda será implementada.`)));
+  window.addEventListener('auth:authenticated', () => renderAuthenticatedHeader(window.EduAlertaAuth?.user));
+  if (window.EduAlertaAuth?.user) renderAuthenticatedHeader(window.EduAlertaAuth.user);
 
-  const number = (v) => {
-    if (v === undefined || v === null || v === '') return null;
-    const n = Number(typeof v === 'string' ? v.replace('%','').replace(',','.') : v);
-    return Number.isFinite(n) ? n : null;
-  };
-  const fmt = (v) => number(v) === null ? '—' : number(v).toLocaleString('pt-BR',{maximumFractionDigits:1});
-  const percent = v => number(v) === null ? '—' : `${number(v).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}%`;
-  const safePercent = (v) => Math.max(0,Math.min(100,number(v) ?? 0));
-  const unique = values => [...new Set(values.filter(Boolean).map(String))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  const schoolSelect = $('#filter-school'), classSelect = $('#filter-class'), studentSelect = $('#filter-student');
-  const periodSelect = $('#filter-period'), attendanceStatusSelect = $('#filter-attendance-status');
-  function updateSelect(select, values, allLabel) {
-    const previous = select.value; select.replaceChildren();
-    const first = node('option','',allLabel); first.value='';select.append(first);
-    for (const value of unique(values)) {const option=node('option','',value);option.value=value;select.append(option);}
-    select.value=values.includes(previous)?previous:'';
+  // Primeira versão para uma escola: remove controles e coluna que dependem de rede multi-escola.
+  $('#filter-school')?.closest('.reports-filter-field')?.remove();
+  $('.reports-kpi-schools')?.remove();
+  statusFilter?.closest('.reports-filter-field')?.remove();
+  $('.reports-table')?.querySelector('thead tr th:nth-child(2)')?.remove();
+  const classChartTitle = $('#schools-title');
+  if (classChartTitle) { const icon = classChartTitle.querySelector('svg'); classChartTitle.replaceChildren(icon, node('span', '', 'Frequência por turma')); }
+  const trendSeries = $('#trend-series');
+  if (trendSeries) { trendSeries.replaceChildren(Object.assign(node('option', '', 'Frequência média'), { value: 'frequencia' })); trendSeries.disabled = true; }
+  $('#reports-data-state').textContent = 'Aguardando dados da API';
+  $('#reports-footer').textContent = 'EduAlerta · Relatórios.';
+
+  function queryString(parameters) { const params = new URLSearchParams(); for (const [key, value] of Object.entries(parameters)) if (value !== null && value !== undefined && value !== '') params.set(key, value); return params.toString(); }
+  function setSelect(select, values, allLabel) {
+    if (!select) return;
+    const previous = select.value; select.replaceChildren(); select.append(Object.assign(node('option', '', allLabel), { value: '' }));
+    for (const value of unique(values)) select.append(Object.assign(node('option', '', value), { value }));
+    select.value = values.includes(previous) ? previous : '';
+  }
+  function configurePeriods() {
+    if (!periodFilter) return;
+    const today = new Date(), iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const start = new Date(today.getFullYear(), today.getMonth(), 1), last30 = new Date(today); last30.setDate(last30.getDate() - 29);
+    periodFilter.replaceChildren(Object.assign(node('option', '', 'Todos os períodos'), { value: '' }), Object.assign(node('option', '', 'Mês atual'), { value: `${iso(start)}|${iso(today)}` }), Object.assign(node('option', '', 'Últimos 30 dias'), { value: `${iso(last30)}|${iso(today)}` }));
+  }
+  function periodQuery() { const [start, end] = String(periodFilter?.value || '|').split('|'); return { start_date: start || null, end_date: end || null }; }
+  async function getAllStudents() {
+    const students = []; let page = 1, totalPages = 0;
+    do { const response = await window.EduAlertaAPI.get(`/students?${queryString({ page, page_size: 100, is_active: true })}`); students.push(...(response.items || [])); totalPages = Number(response.total_pages) || 0; page += 1; } while (page <= totalPages);
+    return students;
   }
   function updateFilters() {
-    const schools = [...(data.escolas||[]).map(r=>r.nome),...(data.turmas||[]).map(r=>r.escola)];
-    updateSelect(schoolSelect,schools,'Todas as escolas');
-    const turmas = (data.turmas||[]).filter(r=>!schoolSelect.value||r.escola===schoolSelect.value);
-    updateSelect(classSelect,turmas.map(r=>r.turma),'Todas as turmas');
-    const students = Array.isArray(data.estudantes) ? data.estudantes : [];
-    const matchingStudents = students.filter((student)=>
-      (!schoolSelect.value||student.escola===schoolSelect.value) &&
-      (!classSelect.value||(student.turma??student.className)===classSelect.value));
-    const previousStudent = studentSelect.value;
-    studentSelect.replaceChildren();
-    const studentPlaceholder=node('option','',students.length?'Todos os estudantes':'Estudantes aguardando integração');
-    studentPlaceholder.value='';
-    studentSelect.append(studentPlaceholder);
-    for (const student of matchingStudents) {
-      const id=String(student.id??student.studentId??student.alunoId??student.matricula??student.registro??'');
-      if (!id) continue;
-      const name=String(student.nome??student.aluno??student.name??'Estudante');
-      const registration=String(student.matricula??student.registro??'');
-      const option=node('option','',[name,registration].filter(Boolean).join(' · '));
-      option.value=id;
-      studentSelect.append(option);
-    }
-    studentSelect.disabled=studentSelect.options.length<=1;
-    studentSelect.value=Array.from(studentSelect.options).some(option=>option.value===previousStudent)?previousStudent:'';
-    if (!demo) updateSelect(periodSelect,Array.isArray(data.periodos)?data.periodos:[],'Todos');
+    setSelect(classFilter, state.classes.filter((item) => item.active !== false).map((item) => item.name), 'Todas as turmas');
+    const classById = new Map(state.classes.map((item) => [String(item.id), item.name]));
+    const students = state.students.filter((student) => !classFilter?.value || classById.get(String(student.class_id)) === classFilter.value);
+    if (studentFilter) { const previous = studentFilter.value; studentFilter.replaceChildren(Object.assign(node('option', '', students.length ? 'Todos os estudantes' : 'Estudantes indisponíveis'), { value: '' })); for (const student of students) studentFilter.append(Object.assign(node('option', '', [student.name, student.enrollment_code].filter(Boolean).join(' · ')), { value: String(student.id) })); studentFilter.disabled = !students.length; studentFilter.value = students.some((student) => String(student.id) === previous) ? previous : ''; }
+    if (statusFilter) { statusFilter.value = ''; statusFilter.disabled = true; statusFilter.title = 'Filtro de situação por período depende de endpoint ainda não disponível.'; }
   }
-  function isPeriodVisible() {
-    // O Figma representa outubro de 2026. Setembro não tem dados específicos na prévia.
-    return !demo || periodSelect.value === '' || periodSelect.value === 'outubro/2026';
+  function distribution(distribution = {}, total = 0) { const regular = Number(distribution.Regular) || 0, attention = Number(distribution['Atenção']) || 0, alert = Number(distribution.Alerta) || 0; return { Regular: regular, Atenção: attention, Alerta: alert, 'Sem dados': Number(distribution['Sem dados']) || Math.max(0, Number(total) - regular - attention - alert) }; }
+  function selectedStudent() { return state.students.find((student) => String(student.id) === String(studentFilter?.value || '')) || null; }
+  async function classRows(period) {
+    const selected = state.classes.find((item) => item.name === classFilter?.value), classes = selected ? [selected] : state.classes.filter((item) => item.active !== false);
+    const summaries = await Promise.all(classes.map((item) => window.EduAlertaAPI.get(`/classes/${item.id}/attendance/summary?${queryString(period)}`)));
+    return classes.map((item, index) => { const summary = summaries[index]; return { turma: item.name, frequencia: summary.attendance_percentage, atencao: summary.distribution?.['Atenção'] || 0, total: summary.total_students || 0 }; });
   }
-  function attendanceStatus(student) {
-    const raw=String(student.situacaoFrequencia??student.statusFrequencia??student.situacao??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    if (['regular','em dia'].includes(raw)) return 'regular';
-    if (['atencao','em atencao'].includes(raw)) return 'atencao';
-    if (['alerta','alto risco','critico','critica'].includes(raw)) return 'alerta';
-    const frequency=number(student.frequencia??student.frequenciaPercentual??student.attendance);
-    return frequency===null?'':frequency>=75?'regular':frequency>=60?'atencao':'alerta';
-  }
-  function filteredStudents() {
-    if (!isPeriodVisible()) return [];
-    return (data.estudantes||[]).filter(student=>
-      (!schoolSelect.value||student.escola===schoolSelect.value) &&
-      (!classSelect.value||(student.turma??student.className)===classSelect.value) &&
-      (!studentSelect.value||String(student.id??student.studentId??student.alunoId??student.matricula??student.registro??'')===studentSelect.value) &&
-      (!attendanceStatusSelect.value||attendanceStatus(student)===attendanceStatusSelect.value) &&
-      (!periodSelect.value||!student.periodo||String(student.periodo)===periodSelect.value));
-  }
-  function aggregateStudents(students) {
-    const groups=new Map();
-    for (const student of students) {
-      const turma=String(student.turma??student.className??'Turma não informada');
-      const escola=String(student.escola??'Escola não informada');
-      const key=`${escola}\u0000${turma}`;
-      if (!groups.has(key)) groups.set(key,{turma,escola,frequencias:[],atencao:0,total:0});
-      const group=groups.get(key);
-      const frequency=number(student.frequencia??student.frequenciaPercentual??student.attendance);
-      if (frequency!==null) group.frequencias.push(frequency);
-      if (attendanceStatus(student)==='atencao') group.atencao++;
-      group.total++;
-    }
-    return Array.from(groups.values()).map(group=>({
-      turma:group.turma,escola:group.escola,
-      frequencia:group.frequencias.length?group.frequencias.reduce((sum,value)=>sum+value,0)/group.frequencias.length:null,
-      atencao:group.atencao,total:group.total
-    }));
-  }
-  function usesIndividualFilters() {
-    return Boolean(studentSelect.value||attendanceStatusSelect.value);
-  }
-  function filteredRows() {
-    if (!isPeriodVisible()) return [];
-    if (usesIndividualFilters()) return aggregateStudents(filteredStudents());
-    return (data.turmas||[]).filter(r=>(!schoolSelect.value||r.escola===schoolSelect.value) && (!classSelect.value||r.turma===classSelect.value));
-  }
-  function filteredSchools(rows) {
-    if (!isPeriodVisible()) return [];
-    if (usesIndividualFilters()) {
-      const names=new Set(rows.map(r=>r.escola));
-      return (data.escolas||[]).filter(s=>names.has(s.nome));
-    }
-    let records = data.escolas||[];
-    if (schoolSelect.value) records=records.filter(s=>s.nome===schoolSelect.value);
-    if (classSelect.value) {
-      const names=new Set(rows.map(r=>r.escola));
-      records=records.filter(s=>names.has(s.nome));
-    }
-    return records;
-  }
-  function canShowGlobalSummary() {return isPeriodVisible() && !schoolSelect.value && !classSelect.value && !studentSelect.value && !attendanceStatusSelect.value;}
-  function updateKpis() {
-    const summary = canShowGlobalSummary()? data.resumo||{} : {};
-    $('#kpi-attendance').textContent=percent(summary.frequencia);
-    $('#kpi-risk').textContent=fmt(summary.risco);
-    $('#kpi-schools').textContent=fmt(summary.escolas);
-    const note = canShowGlobalSummary() ? (demo ? 'Valor ilustrativo para demonstração' : 'Informação não disponível') : 'Resumo não disponível para esta seleção';
-    $('#kpi-attendance-note').textContent=summary.notaFrequencia || note;
-    $('#kpi-risk-note').textContent=summary.notaRisco || note;
-    $('#kpi-schools-note').textContent=summary.notaEscolas || note;
-    const hasData=Object.values(data.resumo||{}).some(value=>number(value)!==null)||(data.escolas||[]).length+(data.turmas||[]).length+(data.estudantes||[]).length>0;
-    $('#reports-data-state').textContent=demo?'Demonstração · dados ilustrativos':hasData?'Informações atualizadas':'Nenhuma informação disponível';
-    $('#reports-data-state').removeAttribute('data-error');
-    $('#reports-footer').textContent=demo?'EduAlerta · Prévia de relatórios. Os valores de demonstração não representam dados reais.':'EduAlerta · Relatórios.';
-  }
-  function renderSchools(schools) {
-    const bars=$('#school-bars'), labels=$('#school-labels'), empty=$('#schools-empty');
-    bars.replaceChildren();labels.replaceChildren();
-    const count=schools.length || 1;
-    bars.style.setProperty('--bar-count',count);labels.style.setProperty('--bar-count',count);
-    empty.hidden=schools.length>0;
-    $('.reports-bars-layout').hidden=schools.length===0;
-    if (!schools.length) {empty.textContent='Frequência por escola indisponível para os filtros selecionados.';return;}
-    for (const school of schools) {
-      const slot=node('div','reports-bar-column');
-      slot.append(node('span','reports-bar-number',percent(school.frequencia)));
-      const bar=node('div','reports-bar');bar.style.height=`${safePercent(school.frequencia)}%`;
-      bar.title=`${school.nome}: ${percent(school.frequencia)}`;
-      bar.setAttribute('role','img');bar.setAttribute('aria-label',bar.title);
-      bar.tabIndex=0;slot.append(bar);bars.append(slot);
-      labels.append(node('span','',school.nome));
-    }
-  }
-  function renderRisk() {
-    const dist = canShowGlobalSummary() ? data.distribuicao || {} : {};
-    const parts=['alto','atencao','regular'].map(k=>Math.max(0,number(dist[k]) ?? 0));
-    const total=parts.reduce((a,b)=>a+b,0);const empty=$('#risk-empty');
-    empty.hidden=total>0;
-    $('.reports-risk-content').hidden=total===0;
-    if (!total) {empty.textContent='Distribuição indisponível para o filtro selecionado.';return;}
-    const [alto,atencao,regular]=parts;
-    const legend=$('#risk-legend');legend.replaceChildren();
-    for (const [k,n,cls] of [['Alto risco',alto,'red'],['Atenção',atencao,'yellow'],['Regular',regular,'green']]) {
-      const item=node('div');item.append(node('i',cls),node('span','',k),node('span','',`(${fmt(n)})`));legend.append(item);
-    }
-    const red=alto/total*100, yellow=atencao/total*100, green=regular/total*100;
-    const donut=$('#risk-donut');
-    donut.style.background=`conic-gradient(from 90deg,#26a885 0 ${green}%,#ffca51 ${green}% ${green+yellow}%,#d53332 ${green+yellow}% 100%)`;
-    donut.setAttribute('aria-label',`Alto risco: ${fmt(alto)}; atenção: ${fmt(atencao)}; regular: ${fmt(regular)}`);
-    const donutDiameter=donut.getBoundingClientRect().width;
-    const centerDiameter=$('.reports-donut-center').getBoundingClientRect().width;
-    const labelRadius=donutDiameter?(25*(1+centerDiameter/donutDiameter)):40.5;
-    const positionLabel=(id,start,portion)=>{
-      const label=$(id);
-      label.hidden=portion===0;
-      if (!portion) return;
-      const angle=(90+(start+portion/2)*3.6)*Math.PI/180;
-      label.style.left=`${50+Math.sin(angle)*labelRadius}%`;
-      label.style.top=`${50-Math.cos(angle)*labelRadius}%`;
-    };
-    positionLabel('#donut-risk-label',green+yellow,red);
-    positionLabel('#donut-attention-label',green,yellow);
-    positionLabel('#donut-regular-label',0,green);
-    $('#donut-risk-label').textContent=`${red.toFixed(1).replace('.',',')}%`;
-    $('#donut-attention-label').textContent=`${yellow.toFixed(1).replace('.',',')}%`;
-    $('#donut-regular-label').textContent=`${green.toFixed(1).replace('.',',')}%`;
-  }
-  const SVG_NS='http://www.w3.org/2000/svg';
-  const svgNode=(tag,attrs={})=>{const el=document.createElementNS(SVG_NS,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
-  function renderTrend() {
-    const chart=$('#trend-chart');chart.replaceChildren();
-    const empty=$('#trend-empty');
-    const series=$('#trend-series').value;
-    const history=canShowGlobalSummary() ? (data.evolucao||[]) : [];
-    const raw=history.map(r=>({periodo:String(r.periodo||r.mes||''),value:number(r[series])})).filter(r=>r.value!==null);
-    empty.hidden=raw.length===0; chart.hidden=raw.length===0;
-    if (!raw.length) {
-      empty.textContent=demo?'A evolução será exibida quando houver dados históricos disponíveis.':'Não há dados de evolução para o filtro selecionado.';
-      return;
-    }
-    const width=450,height=116,l=29,r=12,t=12,b=24;const max=series==='frequencia'?100:Math.max(1,...raw.map(d=>d.value));
-    const x=i=>l+(width-l-r)*(raw.length===1?.5:i/(raw.length-1));
-    const y=v=>t+(height-t-b)*(1-Math.max(0,Math.min(max,v))/max);
-    const svg=svgNode('svg',{viewBox:`0 0 ${width} ${height}`,'aria-label':`Evolução ${series==='frequencia'?'da frequência média':'de alunos em risco'}: ${raw.map(d=>`${d.periodo}: ${fmt(d.value)}`).join('; ')}`,role:'img'});
-    for(let v=0;v<=4;v++){const yy=t+(height-t-b)*v/4;svg.append(svgNode('line',{x1:l,y1:yy,x2:width-r,y2:yy,stroke:'#e5ecf5','stroke-width':1}));}
-    const line=svgNode('polyline',{fill:'none',stroke:'#2e83ed','stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round',points:raw.map((d,i)=>`${x(i)},${y(d.value)}`).join(' ')});svg.append(line);
-    raw.forEach((d,i)=>{
-      svg.append(svgNode('circle',{cx:x(i),cy:y(d.value),r:3,fill:'#1474e9'}));
-      const txt=svgNode('text',{x:x(i),y:height-5,'text-anchor':'middle','font-size':10,fill:'#677b91'});txt.textContent=d.periodo;svg.append(txt);
-    });chart.append(svg);
-  }
-  function renderTable(rows) {
-    const tbody=$('#reports-tbody');tbody.replaceChildren();
-    for (const r of rows) {
-      const tr=node('tr');
-      [r.turma,r.escola,percent(r.frequencia),fmt(r.atencao),fmt(r.total)].forEach(value=>tr.append(node('td','',value)));
-      tbody.append(tr);
-    }
-    if (!rows.length) {const tr=node('tr'),td=node('td','reports-empty-row','Nenhum registro para os filtros selecionados.');td.colSpan=5;tr.append(td);tbody.append(tr);}
-    $('#reports-count').textContent=demo?`${rows.length} turma(s) de demonstração · valores ilustrativos`:`${rows.length} turma(s) na consulta`;
-  }
-  function filterSummary() {
-    const values=[
-      ['Escola',schoolSelect],
-      ['Turma',classSelect],
-      ['Estudante',studentSelect],
-      ['Período',periodSelect],
-      ['Situação de frequência',attendanceStatusSelect]
-    ].filter(([,select])=>select.value).map(([label,select])=>`${label}: ${select.selectedOptions[0].textContent}`);
-    return values.length?`Filtros aplicados — ${values.join(' · ')}`:'Filtros aplicados — sem restrições.';
-  }
-  function render() {
-    const rows=filteredRows(); updateKpis(); renderSchools(filteredSchools(rows));renderRisk();renderTrend();renderTable(rows);
-    $('#reports-filter-summary').textContent=filterSummary();
-  }
-  schoolSelect.addEventListener('change',()=>{updateFilters();render();});
-  classSelect.addEventListener('change',()=>{updateFilters();render();});
-  studentSelect.addEventListener('change',render);
-  periodSelect.addEventListener('change',render);
-  attendanceStatusSelect.addEventListener('change',render);
-  $('#trend-series').addEventListener('change',renderTrend);
-  $('#generate-report').addEventListener('click',()=>{
-    const rows=filteredRows();
-    if (!rows.length && !filteredSchools(rows).length) {toast('Não há informações para gerar um relatório com esta seleção.');return;}
-    $('#reports-filter-summary').textContent=filterSummary();
-    toast(demo?'Abrindo a impressão do relatório demonstrativo. Escolha “Salvar como PDF” na janela de impressão.':'Abrindo a impressão do relatório. Escolha “Salvar como PDF” na janela de impressão.');
-    window.print();
-  });
-  function csvEscape(v){
-    const source=String(v??'');
-    const safe=/^[\s]*[=+\-@]/.test(source)?`'${source}`:source;
-    return `"${safe.replaceAll('"','""')}"`;
-  }
-  $('#download-report').addEventListener('click',()=>{
-    const detailRows=usesIndividualFilters()?filteredStudents():[];
-    const rows=filteredRows();
-    if (usesIndividualFilters()&&!detailRows.length || !usesIndividualFilters()&&!rows.length) {toast('Não há registros para exportar com esta seleção.');return;}
-    const detail=usesIndividualFilters();
-    const head=detail?['Estudante','Matrícula','Escola','Turma','Frequência (%)','Situação']:['Turma','Escola','Frequência (%)','Alunos em atenção','Total de alunos'];
-    const records=detail?detailRows.map(student=>[
-      student.nome??student.aluno??student.name??'',
-      student.matricula??student.registro??'',
-      student.escola??'',
-      student.turma??student.className??'',
-      fmt(student.frequencia??student.frequenciaPercentual??student.attendance),
-      attendanceStatus(student)
-    ]):rows.map(row=>[row.turma,row.escola,fmt(row.frequencia),fmt(row.atencao),fmt(row.total)]);
+  async function loadReport() {
+    if (!window.EduAlertaAPI) return setError('Cliente da API não carregado.');
+    const requestId = ++state.requestId; state.loading = true; setLoading();
     try {
-      const csv='\ufeff'+[head,...records].map(row=>row.map(csvEscape).join(';')).join('\r\n');
-      const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=node('a');
-      a.href=url;a.download=demo?'edu-alerta-demonstracao.csv':'edu-alerta-relatorio.csv';
-      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      toast(demo?'CSV demonstrativo exportado com os filtros atuais; não contém dados reais.':'CSV exportado com os filtros atuais.');
-    } catch (error) {
-      toast(`Não foi possível gerar o CSV: ${error.message}`);
-    }
-  });
-  function setDados(value) {
-    if (!value || typeof value!=='object' || Array.isArray(value)) throw new TypeError('setDados espera um objeto de relatório.');
-    for (const key of ['escolas','turmas','estudantes','evolucao','periodos']) {
-      if (value[key] !== undefined && !Array.isArray(value[key])) throw new TypeError(`${key} precisa ser uma lista.`);
-    }
-    demo=false;
-    data={resumo:value.resumo||{},escolas:value.escolas||[],turmas:value.turmas||[],estudantes:value.estudantes||[],distribuicao:value.distribuicao||{},evolucao:value.evolucao||[],periodos:value.periodos||[]};
-    updateFilters();render();
+      const period = periodQuery(), student = selectedStudent(); let summary, evolution, rows;
+      if (student) {
+        const studentSummary = await window.EduAlertaAPI.get(`/students/${student.id}/attendance/summary?${queryString(period)}`);
+        const classification = studentSummary.classification || 'Sem dados';
+        summary = { total_students: 1, attendance_percentage: studentSummary.attendance_percentage, distribution: { Regular: classification === 'Regular' ? 1 : 0, Atenção: classification === 'Atenção' ? 1 : 0, Alerta: classification === 'Alerta' ? 1 : 0, 'Sem dados': classification === 'Sem dados' ? 1 : 0 } };
+        const monthly = await window.EduAlertaAPI.get(`/students/${student.id}/attendance/monthly?${queryString(period)}`);
+        evolution = (monthly.months || []).map((item) => ({ periodo: `${String(item.month).padStart(2, '0')}/${item.year}`, frequencia: item.attendance_percentage }));
+        rows = [{ turma: state.classes.find((item) => String(item.id) === String(student.class_id))?.name || 'Turma não informada', frequencia: summary.attendance_percentage, atencao: summary.distribution.Atenção, total: 1 }];
+      } else {
+        const classId = state.classes.find((item) => item.name === classFilter?.value)?.id || null;
+        summary = await window.EduAlertaAPI.get(`/attendance/summary?${queryString({ ...period, class_id: classId })}`);
+        const timeline = await window.EduAlertaAPI.get(`/attendance/timeline?${queryString({ ...period, class_id: classId })}`);
+        evolution = (timeline.points || []).map((item) => ({ periodo: String(item.record_date).slice(5), frequencia: item.attendance_percentage }));
+        rows = await classRows(period);
+      }
+      if (requestId !== state.requestId) return;
+      state.resumo = summary; state.distribuicao = distribution(summary.distribution, summary.total_students); state.evolucao = evolution; state.rows = rows; state.error = null; state.loading = false; render();
+    } catch (error) { if (requestId === state.requestId) setError(error.message); }
   }
-  window.EduAlertaRelatorios=Object.freeze({
-    setDados,
-    setCarregando(){
-      demo=false;data={resumo:{},escolas:[],turmas:[],estudantes:[],distribuicao:{},evolucao:[],periodos:[]};
-      updateFilters();render();
-      $('#reports-data-state').textContent='Carregando relatórios…';
-      $('#reports-data-state').removeAttribute('data-error');
-    },
-    setErro(message){
-      demo=false;data={resumo:{},escolas:[],turmas:[],estudantes:[],distribuicao:{},evolucao:[],periodos:[]};
-      updateFilters();render();
-      $('#reports-data-state').textContent=String(message||'Não foi possível carregar os relatórios.');
-      $('#reports-data-state').dataset.error='true';
+  function setLoading() { state.error = null; state.resumo = {}; state.distribuicao = {}; state.evolucao = []; state.rows = []; $('#reports-data-state').textContent = 'Carregando relatórios…'; $('#reports-data-state').removeAttribute('data-error'); $('#reports-footer').textContent = 'EduAlerta · Relatórios.'; renderEmpty(); }
+  function setError(message) { state.error = String(message || 'Não foi possível carregar os relatórios.'); state.loading = false; $('#reports-data-state').textContent = state.error; $('#reports-data-state').dataset.error = 'true'; renderEmpty(); }
+  function renderEmpty() { $('#kpi-attendance').textContent = '—'; $('#kpi-risk').textContent = '—'; $('#kpi-attendance-note').textContent = 'Dados indisponíveis'; $('#kpi-risk-note').textContent = 'Dados indisponíveis'; $('#risk-legend').replaceChildren(); $('#risk-donut').style.background = '#e7edf4'; $('#school-bars').replaceChildren(); $('#school-labels').replaceChildren(); $('#trend-chart').replaceChildren(); $('#trend-chart').hidden = true; $('#trend-empty').hidden = false; $('#reports-tbody').replaceChildren(Object.assign(node('tr'), { innerHTML: '<td colspan="4" class="reports-empty-row">Nenhum registro disponível.</td>' })); }
+  function renderRisk() {
+    const total = Object.values(state.distribuicao).reduce((sum, value) => sum + value, 0), legend = $('#risk-legend'); legend.replaceChildren();
+    const entries = [['Alerta', 'red'], ['Atenção', 'yellow'], ['Regular', 'green'], ['Sem dados', 'gray']];
+    for (const [label, color] of entries) { const item = node('div'); item.append(node('i', color), node('span', '', label), node('span', '', total ? `(${fmt(state.distribuicao[label])})` : '—')); legend.append(item); }
+    if (!total) { $('#risk-donut').style.background = '#e7edf4'; return; }
+    let cursor = 0; const colors = { Alerta: '#d53332', Atenção: '#ffca51', Regular: '#26a885', 'Sem dados': '#9aa8b8' }; const segments = entries.map(([label]) => { const start = cursor; cursor += state.distribuicao[label] / total * 100; return `${colors[label]} ${start}% ${cursor}%`; }); $('#risk-donut').style.background = `conic-gradient(from 90deg,${segments.join(',')})`;
+  }
+  function renderSchools() { const bars = $('#school-bars'), labels = $('#school-labels'); bars.replaceChildren(); labels.replaceChildren(); for (const row of state.rows) { const slot = node('div', 'reports-bar-column'); slot.append(node('span', 'reports-bar-number', percent(row.frequencia))); const bar = node('div', 'reports-bar'); bar.style.height = `${Math.max(0, Math.min(100, number(row.frequencia) || 0))}%`; bar.title = `${row.turma}: ${percent(row.frequencia)}`; slot.append(bar); bars.append(slot); labels.append(node('span', '', row.turma)); } $('.reports-bars-layout').hidden = !state.rows.length; $('#schools-empty').hidden = !!state.rows.length; }
+  function renderTrend() { const chart = $('#trend-chart'); chart.replaceChildren(); const values = state.evolucao.filter((item) => number(item.frequencia) !== null); $('#trend-empty').hidden = !!values.length; chart.hidden = !values.length; if (!values.length) return; const width = 450, height = 116, left = 32, right = 10, top = 10, bottom = 24, x = (index) => left + (width - left - right) * (values.length === 1 ? 0.5 : index / (values.length - 1)), y = (value) => top + (height - top - bottom) * (1 - Math.max(0, Math.min(100, value)) / 100), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', `0 0 ${width} ${height}`); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Evolução da frequência no período'); for (let tick = 0; tick <= 4; tick += 1) { const value = tick * 25, yy = y(value), grid = document.createElementNS('http://www.w3.org/2000/svg', 'line'); grid.setAttribute('x1', left); grid.setAttribute('y1', yy); grid.setAttribute('x2', width - right); grid.setAttribute('y2', yy); grid.setAttribute('stroke', '#e5ecf5'); svg.append(grid); } const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline'); line.setAttribute('fill', 'none'); line.setAttribute('stroke', '#2e83ed'); line.setAttribute('stroke-width', '3'); line.setAttribute('points', values.map((item, index) => `${x(index)},${y(item.frequencia)}`).join(' ')); svg.append(line); values.forEach((item, index) => { const point = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); point.setAttribute('cx', x(index)); point.setAttribute('cy', y(item.frequencia)); point.setAttribute('r', '3'); const title = document.createElementNS('http://www.w3.org/2000/svg', 'title'); title.textContent = `${item.periodo}: ${percent(item.frequencia)}`; point.append(title); svg.append(point); const label = document.createElementNS('http://www.w3.org/2000/svg', 'text'); label.setAttribute('x', x(index)); label.setAttribute('y', height - 5); label.setAttribute('text-anchor', 'middle'); label.textContent = item.periodo; svg.append(label); }); chart.append(svg); }
+  function renderTable() {
+    const tbody = $('#reports-tbody');
+    tbody.replaceChildren();
+    for (const row of state.rows) {
+      const tableRow = node('tr');
+      for (const value of [row.turma, percent(row.frequencia), fmt(row.atencao), fmt(row.total)]) {
+        tableRow.append(node('td', '', value));
+      }
+      tbody.append(tableRow);
     }
-  });
-  if(window.EDUALERTA_REPORTS_DATA) setDados(window.EDUALERTA_REPORTS_DATA);else {updateFilters();render();}
+    if (!state.rows.length) tbody.append(Object.assign(node('tr'), { innerHTML: '<td colspan="4" class="reports-empty-row">Nenhum registro para os filtros selecionados.</td>' }));
+    $('#reports-count').textContent = `${state.rows.length} turma(s) na consulta`;
+  }
+  function render() { if (state.error) return renderEmpty(); $('#kpi-attendance').textContent = percent(state.resumo.attendance_percentage); $('#kpi-risk').textContent = fmt(state.distribuicao.Alerta); $('#kpi-attendance-note').textContent = state.resumo.attendance_percentage === null ? 'Sem dados de frequência' : 'Frequência ponderada no período'; $('#kpi-risk-note').textContent = 'Classificação abaixo de 60%'; $('#reports-data-state').textContent = 'Informações atualizadas'; renderRisk(); renderSchools(); renderTrend(); renderTable(); }
+  function filterSummary() { const values = [['Turma', classFilter], ['Estudante', studentFilter], ['Período', periodFilter]].filter(([, select]) => select?.value).map(([label, select]) => `${label}: ${select.selectedOptions[0].textContent}`); return values.length ? `Filtros aplicados — ${values.join(' · ')}` : 'Filtros aplicados — sem restrições.'; }
+  classFilter?.addEventListener('change', () => { updateFilters(); loadReport(); }); studentFilter?.addEventListener('change', loadReport); periodFilter?.addEventListener('change', loadReport); statusFilter?.addEventListener('change', () => { statusFilter.value = ''; toast('O filtro de situação por período ainda não é suportado pela API.'); });
+  $('#generate-report').addEventListener('click', () => { $('#reports-filter-summary').textContent = filterSummary(); window.print(); });
+  $('#download-report').addEventListener('click', () => { const csv = [['Turma', 'Frequência (%)', 'Alunos em atenção', 'Total de alunos'], ...state.rows.map((row) => [row.turma, fmt(row.frequencia), fmt(row.atencao), fmt(row.total)])].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n'); const link = node('a'), url = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })); link.href = url; link.download = 'edu-alerta-relatorio.csv'; document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url); toast('CSV exportado com os dados atuais.'); });
+  function toast(message) { const target = $('#toast'); target.textContent = message; target.hidden = false; setTimeout(() => { target.hidden = true; }, 4000); }
+  function setDados(value) { state.resumo = value.resumo || {}; state.distribuicao = distribution(value.distribuicao || {}, state.resumo.total_students || state.resumo.totalEstudantes); state.evolucao = value.evolucao || []; state.rows = value.turmas || []; state.error = null; render(); }
+  window.EduAlertaRelatorios = Object.freeze({ setDados, setCarregando: setLoading, setErro: setError });
+  window.addEventListener('auth:authenticated', async () => { try { state.classes = await window.EduAlertaAPI.get('/classes'); state.students = await getAllStudents(); updateFilters(); await loadReport(); } catch (error) { setError(error.message); } });
+  configurePeriods();
+  if (window.EduAlertaAuth?.user) window.dispatchEvent(new Event('auth:authenticated'));
 })();

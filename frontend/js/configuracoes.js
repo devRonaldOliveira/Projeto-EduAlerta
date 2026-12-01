@@ -45,6 +45,26 @@
   const ids = ['notify-high-risk', 'notify-followups', 'notify-reports'];
   const appearance = get('appearance'), language = get('language'), feedback = get('settings-feedback');
   const STORAGE_KEY = 'EduAlerta.configuracoes.preview.v1';
+  language.disabled = true;
+  function initials(name) {
+    return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '—';
+  }
+  function renderAuthenticatedUser(user) {
+    const name = String(user?.name || 'Nome não informado');
+    const role = String(user?.role || 'Função não informada');
+    const email = String(user?.email || 'E-mail não informado');
+    const avatar = initials(user?.name);
+    get('settings-user-name').textContent = name;
+    get('settings-user-role').textContent = role;
+    get('settings-user-avatar').textContent = avatar;
+    get('header-user-name').textContent = name;
+    get('header-user-role').textContent = role;
+    get('header-user-avatar').textContent = avatar;
+    get('account-user-email').textContent = email;
+    const organization = get('settings-user-organization');
+    organization.hidden = true;
+    organization.textContent = '';
+  }
   function applyAppearance() {
     document.documentElement.classList.toggle('settings-high-contrast', appearance.value === 'alto-contraste');
   }
@@ -74,5 +94,7 @@
       feedback.dataset.error = 'true';
     }
   });
+  window.addEventListener('auth:authenticated', () => renderAuthenticatedUser(window.EduAlertaAuth?.user));
+  if (window.EduAlertaAuth?.user) renderAuthenticatedUser(window.EduAlertaAuth.user);
   readSaved(); applyAppearance();
 })();

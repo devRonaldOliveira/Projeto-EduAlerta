@@ -10,7 +10,9 @@ from app.main import app
 from app.models.class_model import Class
 from app.models.student import Student
 from app.models.student_class_history import StudentClassHistory
+import pytest
 
+pytestmark = pytest.mark.usefixtures("authenticated_user")
 
 class FakeStudentSession:
     def __init__(self) -> None:
@@ -77,6 +79,15 @@ def test_get_student_returns_404_when_student_does_not_exist() -> None:
     assert response.status_code == 404
     assert response.json() == {"detail": "Student not found"}
 
+class FakeResult:
+    def __init__(self, rows: list) -> None:
+        self.rows = rows
+
+    def all(self) -> list:
+        return self.rows
+
+    def __iter__(self):
+        return iter(self.rows)
 
 class FakeStudentWriteSession:
     def __init__(self, *, duplicate: bool = False, class_exists: bool = True) -> None:
@@ -94,6 +105,21 @@ class FakeStudentWriteSession:
     def scalars(self, statement: object) -> list[Student]:
         return self.students
 
+    def execute(self, statement: object):
+        statement_text = str(statement).lower()
+
+        # Consulta de estudantes com o nome da turma.
+        if "left outer join classes" in statement_text:
+            rows = [
+                (student, None)
+                for student in self.students
+            ]
+
+            return FakeResult(rows)
+
+        # Consultas de frequência: este teste não possui registros.
+        return FakeResult([])
+    
     def get(self, model: type[Student] | type[Class], object_id: int) -> Student | Class | None:
         if model is Class:
             return Class(id=object_id, name="1º Ano A", active=True) if self.has_class else None

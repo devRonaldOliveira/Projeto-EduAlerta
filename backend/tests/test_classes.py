@@ -9,7 +9,9 @@ from app.database.connection import get_db
 from app.main import app
 from app.models.class_model import Class
 
+import pytest
 
+pytestmark = pytest.mark.usefixtures("authenticated_user")
 class FakeScalarResult:
     def __init__(self, items: Iterable[Class]) -> None:
         self.items = items

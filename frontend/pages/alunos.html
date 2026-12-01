@@ -8,6 +8,8 @@
   <!-- Base visual compartilhada com o dashboard. -->
   <link rel="stylesheet" href="../css/dashboard.css">
   <link rel="stylesheet" href="../css/alunos.css">
+  <script src="../js/api.js" defer></script>
+  <script src="../js/auth.js" defer></script>
   <script src="../js/notificacoes.js" defer></script>
   <script src="../js/alunos.js" defer></script>
 </head>
@@ -24,7 +26,7 @@
         <a class="nav-link" href="historico-indicadores.html"><span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/relatorios.svg" alt="" width="28" height="28"></span>Relatórios</a>
 <a class="nav-link" href="configuracoes.html"><span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/configuracoes.svg" alt="" width="28" height="28"></span>Configurações</a>
       </nav>
-      <div class="sidebar-bottom"><a class="nav-link" href="login.html" aria-label="Voltar ao login na prévia"><span class="nav-icon" aria-hidden="true">↪</span>Sair <span class="nav-hint">(prévia)</span></a></div>
+      <div class="sidebar-bottom"><a class="nav-link" href="login.html" data-logout aria-label="Sair da conta"><span class="nav-icon" aria-hidden="true">↪</span>Sair</a></div>
     </aside>
 
     <div class="content-area">
@@ -42,8 +44,8 @@
             </div>
           </div>
           <div class="dropdown-wrap">
-            <button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" aria-hidden="true">SA</span><span class="account-caption"><strong>Secretaria de Educação</strong><small>Prefeitura do Recife</small></span><span class="chevron" aria-hidden="true">⌄</span></button>
-            <div id="account-panel" class="dropdown-panel account-panel" hidden><p>Prévia da interface — usuário não autenticado.</p><a href="login.html">Voltar ao login</a></div>
+            <button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" aria-hidden="true">—</span><span class="account-caption"><strong>Carregando...</strong><small>Função não informada</small></span><span class="chevron" aria-hidden="true">⌄</span></button>
+            <div id="account-panel" class="dropdown-panel account-panel" hidden><p>E-mail não informado</p><a href="login.html" data-logout>Sair da conta</a></div>
           </div>
         </div>
       </header>
@@ -87,7 +89,7 @@
           <div class="students-directory-head"><div><p class="overline">Diretório</p><h2 id="directory-title">Lista de alunos</h2><p>Consulte os estudantes da rede e sua situação de frequência.</p></div><span id="result-count" role="status" aria-live="polite">Os dados ainda não estão disponíveis</span></div>
           <div class="table-wrapper students-table-wrapper">
             <table class="students-table">
-              <thead><tr><th scope="col">Alunos</th><th scope="col">Matrícula</th><th scope="col">Escolas</th><th scope="col">Turma</th><th scope="col">Frequência</th><th scope="col">Risco</th><th scope="col">Ações</th></tr></thead>
+              <thead><tr><th scope="col">Alunos</th><th scope="col">Matrícula</th><th scope="col">Turma</th><th scope="col">Frequência</th><th scope="col">Risco</th><th scope="col">Ações</th></tr></thead>
               <tbody id="students-body"><tr><td colspan="7" class="students-empty"><span aria-hidden="true">▤</span><strong>Ainda não há alunos para exibir</strong><small>Quando as informações estiverem disponíveis, a lista aparecerá aqui.</small></td></tr></tbody>
             </table>
           </div>

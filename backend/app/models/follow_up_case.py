@@ -52,10 +52,20 @@ class FollowUpCase(Base):
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[FollowUpStatus] = mapped_column(
-        Enum(FollowUpStatus, native_enum=True), nullable=False
+        Enum(
+            FollowUpStatus,
+            native_enum=True,
+            values_callable=lambda enum: [item.value for item in enum],
+        ),
+        nullable=False,
     )
     priority: Mapped[FollowUpPriority] = mapped_column(
-        Enum(FollowUpPriority, native_enum=True), nullable=False
+        Enum(
+            FollowUpPriority,
+            native_enum=True,
+            values_callable=lambda enum: [item.value for item in enum],
+        ),
+        nullable=False,
     )
     opened_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

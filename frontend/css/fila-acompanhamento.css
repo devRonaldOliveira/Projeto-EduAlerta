@@ -31,3 +31,102 @@
 @media(max-width:1170px){.queue-metrics{gap:12px}.queue-metric{padding:17px 14px}}
 @media(max-width:950px){.queue-metrics{grid-template-columns:1fr}.queue-metric{min-height:auto}.queue-metric p{max-width:520px}.queue-heading{align-items:flex-start}.queue-update-label{white-space:normal;text-align:right}}
 @media(max-width:740px){.queue-main{padding-top:20px}.queue-heading{display:block}.queue-heading h2{font-size:29px}.queue-update-label{display:block;text-align:left;padding-top:12px}.queue-list{padding:18px 14px}.queue-list-header{align-items:flex-start;flex-direction:column}.queue-see-all{padding-left:0}.queue-toolbar{align-items:stretch;flex-direction:column}.queue-search-wrap{min-width:0;width:100%}.queue-pagination{align-items:flex-start;flex-direction:column}}
+
+/* Padronização visual da tabela com a lista de Alunos. */
+.queue-table-wrap{border-color:#e5ebf2;border-radius:10px}
+.queue-table{width:100%;border-collapse:collapse;min-width:850px}
+.queue-table thead{background:#e8edf5}
+.queue-table th{padding:15px 16px;color:#243a54;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:none;background:transparent;white-space:nowrap}
+.queue-table tbody tr:not(:last-child){border-bottom:1px solid #edf1f5}
+.queue-table td{font-size:13px;padding:15px 16px;color:#33455c;vertical-align:middle;border-bottom:0}
+.queue-table tbody tr:hover{background:#fbfcff}
+.queue-table .queue-empty{padding:54px 18px!important;color:#6d7f94}
+.queue-status{border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
+.queue-status.alto{background:#fde9e9;color:#b82d31}.queue-status.atencao{background:#fff2d8;color:#ac7308}.queue-status.novo{background:#e4f8ef;color:#187a56}
+.queue-action{border:1px solid #6e8bdb;background:#edf1ff;color:#2445a2;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:700}
+.queue-action:hover{background:#e0e8ff}
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.modal-overlay[hidden] {
+  display: none;
+}
+
+.case-details-modal {
+  width: min(100%, 620px);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+.case-details-header,
+.case-details-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.case-details-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.case-details-close {
+  border: 0;
+  background: transparent;
+  font-size: 1.8rem;
+  cursor: pointer;
+}
+
+.case-details-content {
+  padding: 24px;
+}
+
+.case-details-student {
+  margin-bottom: 24px;
+}
+
+.case-details-student h3 {
+  margin: 0 0 8px;
+}
+
+.case-details-student p,
+.case-details-field p,
+.case-details-meta p {
+  margin: 6px 0;
+}
+
+.case-details-field {
+  margin-bottom: 20px;
+}
+
+.case-details-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.case-details-footer {
+  justify-content: flex-end;
+  border-top: 1px solid #e5e7eb;
+  border-bottom: 0;
+}
+
+.case-details-footer button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}

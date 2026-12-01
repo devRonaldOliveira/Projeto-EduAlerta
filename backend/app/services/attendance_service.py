@@ -67,6 +67,7 @@ class AttendanceService:
         classes_scheduled: int,
         classes_attended: int,
         notes: str | None,
+        recorded_by: int,
     ) -> AttendanceRecord:
         student = self.student_repository.get_by_id(db, student_id)
         if student is None:
@@ -84,7 +85,7 @@ class AttendanceService:
             classes_scheduled=classes_scheduled,
             classes_attended=classes_attended,
             notes=notes,
-            recorded_by=None,
+            recorded_by=recorded_by,
             created_at=datetime.now(),
         )
         self.attendance_repository.add(db, record)

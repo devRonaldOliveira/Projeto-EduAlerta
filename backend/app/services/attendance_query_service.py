@@ -269,6 +269,70 @@ class AttendanceQueryService:
         )
         return {"start_date": start_date, "end_date": end_date, "items": alert_items}
 
+    
+    def student_list_summaries(
+        self,
+        db: Session,
+        *,
+        start_date: date,
+        end_date: date,
+    ) -> dict[int, dict[str, object]]:
+        """Retorna frequência anual e sequência de faltas por estudante ativo."""
+
+        student_totals = self.attendance_repository.active_student_period_totals(
+            db,
+            class_id=None,
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+        rows = self.attendance_repository.attendance_rows_until(
+            db,
+            end_date=end_date,
+        )
+
+        current_streaks: dict[int, int] = {}
+        previous_student_id: int | None = None
+
+        for student_id, _, scheduled, attended in rows:
+            if student_id != previous_student_id:
+                current_streaks[student_id] = 0
+                previous_student_id = student_id
+
+            if scheduled == 0:
+                continue
+
+            if attended == 0:
+                current_streaks[student_id] += 1
+            else:
+                current_streaks[student_id] = 0
+
+        summaries: dict[int, dict[str, object]] = {}
+
+        for student_id, _, _, scheduled, attended in student_totals:
+            percentage, classification = classify_attendance(
+                scheduled,
+                attended,
+            )
+
+            consecutive_absences = current_streaks.get(student_id, 0)
+
+            risk = (
+                "Alerta"
+                if consecutive_absences >= 5
+                else classification
+            )
+
+            summaries[student_id] = {
+                "attendance_percentage": percentage,
+                "classification": classification,
+                "risk": risk,
+                "consecutive_absence_records": consecutive_absences,
+            }
+
+        return summaries
+
+
     def _ensure_class_exists(self, db: Session, class_id: int | None) -> None:
         if class_id is not None and self.class_repository.get_by_id(db, class_id) is None:
             raise AttendanceResourceNotFoundError("Class not found")

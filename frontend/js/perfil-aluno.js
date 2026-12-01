@@ -8,6 +8,19 @@
 (() => {
   'use strict';
   const $ = (selector) => document.querySelector(selector);
+  function renderAuthenticatedHeader(user) {
+    const name = String(user?.name || 'Nome não informado');
+    const role = String(user?.role || 'Função não informada');
+    const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('') || '—';
+    const account = $('#account-button');
+    account.querySelector('.avatar').textContent = initials;
+    account.querySelector('.account-caption strong').textContent = name;
+    account.querySelector('.account-caption small').textContent = role;
+    const email = $('#account-panel p');
+    if (email) email.textContent = String(user?.email || 'E-mail não informado');
+  }
+  window.addEventListener('auth:authenticated', () => renderAuthenticatedHeader(window.EduAlertaAuth?.user));
+  if (window.EduAlertaAuth?.user) renderAuthenticatedHeader(window.EduAlertaAuth.user);
   const params = new URLSearchParams(window.location.search);
   const selectedId = params.get('id') || params.get('matricula');
   const example = {
@@ -35,6 +48,7 @@
   let profileStatus = current ? 'success' : 'idle';
   let profileError = '';
   let toastTimeout;
+  let pendingFollowup = null;
 
   function message(text) {
     const toast = $('#toast');
@@ -99,6 +113,7 @@
     return {
       nome: text(profile.nome ?? profile.name,'Nome não informado'),
       id: text(profile.id ?? profile.studentId ?? profile.alunoId ?? profile.matricula ?? profile.registro),
+      followUpCaseId: profile.followUpCaseId ?? profile.follow_up_case_id ?? profile.caseId ?? null,
       matricula: text(profile.matricula ?? profile.registro ?? profile.id),
       dataNascimento: text(profile.dataNascimento ?? profile.data_nascimento ?? profile.birthDate,''),
       escola: text(profile.escola ?? profile.school),
@@ -177,11 +192,48 @@
       li.append(node('span',`profile-event-marker ${category}`));
       const body=node('div','profile-event-body');
       body.append(node('time','profile-event-date',text(event.data)),node('h3','profile-event-title',text(event.titulo)),node('p','profile-event-description',text(event.descricao,'')));
+      if (event.responsavel) body.append(node('p','profile-event-description',`Responsável: ${event.responsavel}`));
       if (event.resultado) body.append(node('p','profile-event-description',`Resultado: ${event.resultado}`));
       if (event.proximaAcao) body.append(node('p','profile-event-description',`Próxima ação: ${event.proximaAcao}`));
       if (event.status) body.append(node('p','profile-event-description',`Status: ${event.status}`));
+      if (event.nextActionId) {
+        const controls=node('div','profile-event-actions');
+        const statusSelect=document.createElement('select');
+        statusSelect.className='profile-event-status';
+        statusSelect.setAttribute('aria-label','Atualizar status da próxima ação');
+        for (const [value,label] of [['pending','Pendente'],['completed','Concluída'],['cancelled','Cancelada']]) {
+          const option=document.createElement('option');
+          option.value=value;option.textContent=label;
+          option.disabled=value==='pending' && event.statusValue!=='pending';
+          statusSelect.append(option);
+        }
+        statusSelect.value=event.statusValue||'pending';
+        statusSelect.addEventListener('change',()=>updateNextActionStatus(profile,event,statusSelect));
+        controls.append(statusSelect);body.append(controls);
+      }
       if (event.localPreview===true) body.append(node('small','profile-event-tag','Somente nesta sessão · Não salvo'));
       li.append(body);list.append(li);
+    }
+  }
+
+  async function updateNextActionStatus(profile,event,statusSelect) {
+    const previous=event.statusValue||'pending';
+    const nextStatus=statusSelect.value;
+    if (!profile?.followUpCaseId || !event.nextActionId || !window.EduAlertaAPI) return;
+    statusSelect.disabled=true;
+    try {
+      const updated=await window.EduAlertaAPI.patch(
+        `/follow-up-cases/${encodeURIComponent(profile.followUpCaseId)}/next-actions/${encodeURIComponent(event.nextActionId)}/status`,
+        {status:nextStatus}
+      );
+      event.statusValue=updated.status;
+      event.status=updated.status==='completed'?'Concluída':updated.status==='cancelled'?'Cancelada':'Pendente';
+      renderEvents(profile);
+      message('Status da próxima ação atualizado.');
+    } catch (error) {
+      statusSelect.value=previous;
+      statusSelect.disabled=false;
+      message(String(error.message||'Não foi possível atualizar o status da próxima ação.'));
     }
   }
 
@@ -228,20 +280,39 @@
   const followupForm=$('#followup-form');
   const editForm=$('#edit-form');
   const returnDate=$('#followup-return-date');
+  const followupDate=$('#followup-date');
+  const professionalField=$('#followup-professional');
+  followupDate.disabled=true;
+  professionalField.required=false;
+  professionalField.readOnly=true;
+  const updateReturnDateMinimum=()=>{returnDate.min=isoLocalDate();};
+  updateReturnDateMinimum();
+  const updateAuthenticatedProfessional=()=>{
+    const user=window.EduAlertaAuth?.user;
+    if (user?.name) professionalField.value=user.name;
+  };
+  window.addEventListener('auth:authenticated',updateAuthenticatedProfessional);
+  updateAuthenticatedProfessional();
   function validateReturnDate() {
+    updateReturnDateMinimum();
     returnDate.required=$('#followup-reminder').checked;
-    const invalid=$('#followup-reminder').checked && returnDate.value && returnDate.value<$('#followup-date').value;
-    returnDate.setCustomValidity(invalid?'A data de retorno não pode ser anterior ao atendimento.':'');
+    const invalid=returnDate.value && returnDate.value<returnDate.min;
+    returnDate.setCustomValidity(invalid?'A data de retorno não pode ser anterior à data atual.':'');
   }
   $('#followup-reminder').addEventListener('change',validateReturnDate);
   returnDate.addEventListener('change',validateReturnDate);
   $('#followup-date').addEventListener('change',validateReturnDate);
   $('#register-followup').addEventListener('click',()=>{
     if (!current) return;
-    followupForm.reset();
-    $('#followup-date').value=isoLocalDate();
+    updateReturnDateMinimum();
+    if (!pendingFollowup) {
+      followupForm.reset();
+      followupDate.value=isoLocalDate();
+      $('#followup-form-message').textContent=current.followUpCaseId
+        ? 'Preencha os dados da intervenção. A data e o responsável serão definidos pelo serviço.'
+        : 'Este estudante não possui um caso de acompanhamento ativo para receber intervenção.';
+    }
     returnDate.required=false;
-    $('#followup-form-message').textContent='O registro só será mantido nesta sessão; a integração com o serviço ainda é necessária.';
     followupDialog.showModal();
   });
   $('#edit-student').addEventListener('click',()=>{
@@ -259,10 +330,11 @@
   document.querySelectorAll('[data-close-dialog]').forEach((button)=>button.addEventListener('click',()=>button.closest('dialog').close()));
   for (const dialog of [followupDialog,editDialog]) dialog.addEventListener('click',(event)=>{if (event.target===dialog) dialog.close();});
 
-  followupForm.addEventListener('submit',(event)=>{
+  followupForm.addEventListener('submit',async (event)=>{
     event.preventDefault();
     if (!current || !followupForm.reportValidity()) return;
     if ($('#followup-reminder').checked && !returnDate.value) {returnDate.focus();$('#followup-form-message').textContent='Informe a data de retorno para preparar o alerta.';return;}
+    validateReturnDate();
     if (returnDate.validationMessage) {returnDate.reportValidity();return;}
     const date=$('#followup-date').value;
     const intervention=$('#followup-kind').selectedOptions[0].textContent;
@@ -272,11 +344,62 @@
     const professional=$('#followup-professional').value.trim();
     const status=$('#followup-status').selectedOptions[0].textContent;
     const returnValue=returnDate.value;
-    const eventRecord={
-      id:`preview-${Date.now()}`, data:readableDate(date), tipo:'acompanhamento',
-      titulo:`Acompanhamento · ${intervention}`,
-      descricao:`Profissional: ${professional}. ${description}`,
-      resultado:result, proximaAcao:nextAction, status, localPreview:true
+    if (!current.followUpCaseId || !window.EduAlertaAPI) {
+      $('#followup-form-message').textContent='Este perfil não possui um caso de acompanhamento integrado para registrar a intervenção.';
+      return;
+    }
+    const shouldCreateNextAction=Boolean(nextAction && returnValue);
+    const persistedDescription=[description,`Resultado: ${result}`,`Status: ${status}`].join('\n');
+    if (!pendingFollowup) {
+      let savedIntervention;
+      try {
+        savedIntervention=await window.EduAlertaAPI.post(`/follow-up-cases/${encodeURIComponent(current.followUpCaseId)}/interventions`,{
+          type: intervention,
+          description: persistedDescription
+        });
+      } catch (error) {
+        $('#followup-form-message').textContent=`Não foi possível salvar a intervenção: ${String(error.message||'erro desconhecido')}`;
+        return;
+      }
+      const eventRecord={
+        id:savedIntervention.id, interventionId:savedIntervention.id,
+        data:readableDate(String(savedIntervention.performed_at||date).slice(0,10)), tipo:'acompanhamento',
+        titulo:`Acompanhamento · ${intervention}`,
+        descricao:savedIntervention.description,
+        responsavel:savedIntervention.responsible_user_name
+      };
+      pendingFollowup={interventionId:savedIntervention.id,eventRecord};
+      current.eventos=[eventRecord,...current.eventos];
+      render();
+    }
+    if (!shouldCreateNextAction) {
+      const missingReturnDate=Boolean(nextAction && !returnValue);
+      if (missingReturnDate) {
+        $('#followup-form-message').textContent='Intervenção salva. Preencha a data de retorno para salvar a próxima ação; a intervenção não será enviada novamente.';
+        return;
+      }
+      pendingFollowup=null;
+      followupDialog.close();
+      message('Intervenção registrada com sucesso.');
+      return;
+    }
+    let savedNextAction;
+    try {
+      savedNextAction=await window.EduAlertaAPI.post(`/follow-up-cases/${encodeURIComponent(current.followUpCaseId)}/next-actions`,{
+        description: nextAction,
+        due_date: returnValue
+      });
+    } catch (error) {
+      $('#followup-form-message').textContent=`Intervenção salva, mas a próxima ação não foi salva: ${String(error.message||'erro desconhecido')}. Corrija a data ou tente novamente; a intervenção não será duplicada.`;
+      return;
+    }
+    const nextActionEvent={
+      id:savedNextAction.id, nextActionId:savedNextAction.id,
+      data:readableDate(String(savedNextAction.due_date||returnValue).slice(0,10)), tipo:'acompanhamento',
+      titulo:'Próxima ação', descricao:savedNextAction.description,
+      statusValue:savedNextAction.status,
+      status:savedNextAction.status==='completed'?'Concluída':savedNextAction.status==='cancelled'?'Cancelada':'Pendente',
+      responsavel:savedNextAction.responsible_user_name
     };
     document.dispatchEvent(new CustomEvent('edualerta:followup-submit',{detail:{
       alunoId:current.id!=='—'?current.id:current.matricula,
@@ -284,7 +407,7 @@
       descricao:description, resultado:result, proximaAcao:nextAction,
       status, dataRetorno:returnValue||null, criarAlertaRetorno:$('#followup-reminder').checked
     }}));
-    current.eventos=[eventRecord,...current.eventos];
+    current.eventos=[nextActionEvent,...current.eventos];
     if ($('#followup-reminder').checked) {
       const returnLabel=readableDate(returnValue);
       window.EduAlertaNotificacoes?.adicionarPrevia({
@@ -292,8 +415,9 @@
         data:returnLabel, studentId:current.id!=='—'?current.id:current.matricula
       });
     }
+    pendingFollowup=null;
     followupDialog.close();render();
-    message('Registro e histórico atualizados somente nesta sessão; nenhum dado foi enviado ou gravado.');
+    message('Intervenção registrada com sucesso.');
   });
   editForm.addEventListener('submit',(event)=>{
     event.preventDefault();if (!current || !editForm.reportValidity()) return;
@@ -317,7 +441,86 @@
     if (selectedId && parsed.id!=='—' && parsed.id!==selectedId && parsed.matricula!==selectedId) {
       message('Os dados recebidos não correspondem ao identificador selecionado.');return false;
     }
-    current=parsed;isDemo=false;profileStatus='success';profileError='';eventsExpanded=false;render();return true;
+    current=parsed;isDemo=false;profileStatus='success';profileError='';eventsExpanded=false;render();loadInterventions(parsed.followUpCaseId);loadNextActions(parsed.followUpCaseId);return true;
+  }
+  function profileFromApi(student, followUpCases) {
+    const cases=Array.isArray(followUpCases?.items)?followUpCases.items:[];
+    const activeCase=cases.find((item)=>item.status==='pending'||item.status==='in_progress');
+    return {
+      id:student.id,
+      nome:student.name,
+      matricula:student.enrollment_code,
+      followUpCaseId:activeCase?.id ?? null,
+      dataNascimento:student.birth_date||'',
+      escola:student.school_name||student.school||'',
+      serie:student.grade||'',
+      turma:student.class_name||'',
+      turno:student.shift||'',
+      anoLetivo:student.academic_year||'',
+      situacaoMatricula:student.is_active?'matriculado':'inativo',
+      responsavel:student.guardian_name||'',
+      telefoneResponsavel:student.guardian_contact||'',
+      emailResponsavel:student.guardian_email||'',
+      frequencia:student.attendance_percentage,
+      faltasMes:student.absences_month,
+      diasLetivos:student.school_days,
+      meta:85,
+      ultimoAlerta:'',
+      ultimoAlertaDescricao:'',
+      historico:[],
+      eventos:[]
+    };
+  }
+
+  let profileLoading=false;
+  async function loadProfileFromApi() {
+    if (!selectedId || window.EDUALERTA_PROFILE_DATA || profileLoading || !window.EduAlertaAPI) return;
+    profileLoading=true;
+    window.EduAlertaPerfil?.setCarregando?.();
+    try {
+      const student=await window.EduAlertaAPI.get(`/students/${encodeURIComponent(selectedId)}`);
+      const cases=await window.EduAlertaAPI.get(`/follow-up-cases?student_id=${encodeURIComponent(student.id)}&page=1&page_size=100`);
+      setPerfil(profileFromApi(student,cases));
+    } catch (error) {
+      window.EduAlertaPerfil?.setErro?.(error.message||'Não foi possível carregar o perfil do estudante.');
+    } finally {
+      profileLoading=false;
+    }
+  }
+
+  async function loadInterventions(caseId) {
+    if (!caseId || !window.EduAlertaAPI || !current) return;
+    try {
+      const items=await window.EduAlertaAPI.get(`/follow-up-cases/${encodeURIComponent(caseId)}/interventions`);
+      const interventionEvents=(Array.isArray(items)?items:[]).map((item)=>({
+        id:item.id, interventionId:item.id,
+        data:readableDate(String(item.performed_at||'').slice(0,10)), tipo:'acompanhamento',
+        titulo:`Intervenção · ${item.type}`, descricao:item.description,
+        responsavel:item.responsible_user_name
+      }));
+      current.eventos=[...interventionEvents,...current.eventos.filter((item)=>!item.interventionId)];
+      renderEvents(current);
+    } catch (error) {
+      console.warn('Não foi possível carregar as intervenções do caso.',error);
+    }
+  }
+  async function loadNextActions(caseId) {
+    if (!caseId || !window.EduAlertaAPI || !current) return;
+    try {
+      const items=await window.EduAlertaAPI.get(`/follow-up-cases/${encodeURIComponent(caseId)}/next-actions`);
+      const nextActionEvents=(Array.isArray(items)?items:[]).map((item)=>({
+        id:item.id, nextActionId:item.id,
+        data:readableDate(String(item.due_date||'').slice(0,10)), tipo:'acompanhamento',
+        titulo:'Próxima ação', descricao:item.description,
+        statusValue:item.status,
+        status:item.status==='completed'?'Concluída':item.status==='cancelled'?'Cancelada':'Pendente',
+        responsavel:item.responsible_user_name
+      }));
+      current.eventos=[...nextActionEvents,...current.eventos.filter((item)=>!item.nextActionId)];
+      renderEvents(current);
+    } catch (error) {
+      console.warn('Não foi possível carregar as próximas ações do caso.',error);
+    }
   }
   window.EduAlertaPerfil=Object.freeze({
     setPerfil,
@@ -325,5 +528,9 @@
     setErro(error){current=null;isDemo=false;profileStatus='error';profileError=String(error||'Tente novamente quando o serviço estiver disponível.');render();}
   });
   if (window.EDUALERTA_PROFILE_DATA) setPerfil(window.EDUALERTA_PROFILE_DATA);
-  else render();
+  else {
+    render();
+    window.addEventListener('auth:authenticated',loadProfileFromApi);
+    if (window.EduAlertaAuth?.user) loadProfileFromApi();
+  }
 })();

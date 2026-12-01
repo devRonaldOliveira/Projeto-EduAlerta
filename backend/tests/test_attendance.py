@@ -9,7 +9,9 @@ from app.database.connection import get_db
 from app.main import app
 from app.models.attendance_record import AttendanceRecord
 from app.models.student import Student
+import pytest
 
+pytestmark = pytest.mark.usefixtures("authenticated_user")
 
 class FakeAttendanceSession:
     def __init__(
@@ -92,7 +94,7 @@ def test_create_attendance_returns_201() -> None:
     assert response.status_code == 201
     assert response.json()["classes_scheduled"] == 5
     assert response.json()["classes_attended"] == 4
-    assert response.json()["recorded_by"] is None
+    assert response.json()["recorded_by"] == 1
 
 
 def test_create_attendance_allows_zero_scheduled_classes() -> None:

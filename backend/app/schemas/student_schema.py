@@ -1,3 +1,4 @@
+
 from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -19,6 +20,16 @@ class StudentResponse(BaseModel):
     created_at: datetime
 
 
+class StudentListItem(StudentResponse):
+    """Estudante com informações de frequência."""
+
+    class_name: str | None
+    attendance_percentage: float | None
+    classification: str
+    risk: str
+    consecutive_absence_records: int
+
+
 class StudentCreate(BaseModel):
     """Dados necessários para cadastrar um estudante."""
 
@@ -32,7 +43,7 @@ class StudentCreate(BaseModel):
 
 
 class StudentUpdate(BaseModel):
-    """Campos cadastrais permitidos na atualização de um estudante."""
+    """Campos cadastrais permitidos na atualização."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -52,7 +63,7 @@ class StudentUpdate(BaseModel):
 class StudentListResponse(BaseModel):
     """Resposta paginada da listagem de estudantes."""
 
-    items: list[StudentResponse]
+    items: list[StudentListItem]
     page: int
     page_size: int
     total: int

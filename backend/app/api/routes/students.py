@@ -27,9 +27,15 @@ from app.services.student_history_service import (
     StudentHistoryService,
     TransferClassNotFoundError,
 )
+from app.core.dependencies import get_current_user
 
 
-router = APIRouter(prefix="/students", tags=["students"])
+router = APIRouter(
+    prefix="/students",
+    tags=["students"],
+    dependencies=[Depends(get_current_user)],
+)
+
 DbSession = Annotated[Session, Depends(get_db)]
 
 

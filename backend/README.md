@@ -2,28 +2,42 @@
 
 ## Ambiente local
 
-O backend utiliza Python 3.12 e um ambiente virtual próprio em `.venv`.
+O backend utiliza Python 3.12 e um ambiente virtual próprio em `.venv`. Os
+comandos abaixo são executados no PowerShell, a partir da pasta `backend`.
 
-No PowerShell, a partir da pasta `backend`, ative-o com:
+Crie e ative o ambiente virtual e instale as dependências:
 
 ```powershell
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-Para confirmar o interpretador ativo:
+Crie o arquivo local de configuração a partir do exemplo e preencha os dados
+do banco e uma chave JWT aleatória longa. Não use o valor de exemplo como chave
+em produção; `.env` não deve ser versionado.
 
 ```powershell
-python --version
+Copy-Item .env.example .env
 ```
 
-As dependências da aplicação estão registradas em `requirements.txt`.
+Para servir o frontend localmente, abra outro terminal na pasta `frontend` e
+execute:
+
+```powershell
+py -3.12 -m http.server 5500 --bind 127.0.0.1
+```
+
+Abra `http://127.0.0.1:5500/pages/login.html`. O frontend usa a mesma máquina
+do navegador para localizar a API na porta `8000`; a API aceita as origens
+locais `127.0.0.1:5500` e `localhost:5500`. Não abra as páginas diretamente
+como `file://`, pois essa origem não é autorizada pelo CORS.
 
 ## Criar manualmente o primeiro usuário
 
-Antes de implementar a autenticação, crie o usuário inicial manualmente após
-configurar o arquivo `.env` com acesso ao banco correto. A senha é solicitada
-de forma oculta e armazenada com hash Argon2id; ela não deve ser incluída em
-comandos, arquivos de configuração ou commits.
+Após configurar o arquivo `.env` e preparar o banco, crie o usuário inicial.
+A senha é solicitada de forma oculta e armazenada com hash Argon2id; ela não
+deve ser incluída em comandos, arquivos de configuração ou commits.
 
 Na pasta `backend`, com o ambiente virtual ativado e as dependências instaladas:
 

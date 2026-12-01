@@ -7,6 +7,8 @@
   <title>Histórico e Indicadores | EduAlerta</title>
   <link rel="stylesheet" href="../css/dashboard.css">
   <link rel="stylesheet" href="../css/historico-indicadores.css">
+  <script src="../js/api.js" defer></script>
+  <script src="../js/auth.js" defer></script>
   <script src="../js/notificacoes.js" defer></script>
   <script src="../js/historico-indicadores.js" defer></script>
 </head>
@@ -23,7 +25,7 @@
         <a class="nav-link active" href="historico-indicadores.html" aria-current="page"><span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/relatorios.svg" alt="" width="28" height="28"></span>Relatórios</a>
         <a class="nav-link" href="configuracoes.html"><span class="nav-icon" aria-hidden="true"><img src="../assets/Icons/configuracoes.svg" alt="" width="28" height="28"></span>Configurações</a>
       </nav>
-      <div class="sidebar-bottom"><a class="nav-link" href="login.html" aria-label="Voltar ao login na prévia"><span class="nav-icon" aria-hidden="true">↪</span>Sair <span class="nav-hint">(prévia)</span></a></div>
+      <div class="sidebar-bottom"><a class="nav-link" href="login.html" data-logout aria-label="Sair da conta"><span class="nav-icon" aria-hidden="true">↪</span>Sair</a></div>
     </aside>
 
     <div class="content-area reports-content">
@@ -36,8 +38,8 @@
             <div id="notifications-panel" class="dropdown-panel notifications-panel" hidden role="region" aria-label="Notificações"><div class="notifications-panel-heading"><strong>Notificações</strong><span>Central de avisos</span></div><p class="notification-state" data-notification-state role="status" aria-live="polite" hidden></p><div class="notification-list" data-notification-list role="list"></div><p class="notification-empty" data-notification-empty>Nenhuma notificação disponível no momento.</p></div>
           </div>
           <div class="dropdown-wrap">
-            <button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" aria-hidden="true">SA</span><span class="account-caption"><strong>Secretaria de Educação</strong><small>Prefeitura do Recife</small></span><span class="chevron" aria-hidden="true">⌄</span></button>
-            <div id="account-panel" class="dropdown-panel account-panel" hidden><p>Prévia visual — sem autenticação conectada.</p><a href="login.html">Voltar ao login</a></div>
+            <button id="account-button" class="account-button" type="button" aria-expanded="false" aria-controls="account-panel"><span class="avatar" aria-hidden="true">—</span><span class="account-caption"><strong>Carregando...</strong><small>Função não informada</small></span><span class="chevron" aria-hidden="true">⌄</span></button>
+            <div id="account-panel" class="dropdown-panel account-panel" hidden><p>E-mail não informado</p><a href="login.html" data-logout>Sair da conta</a></div>
           </div>
         </div>
       </header>
@@ -50,7 +52,7 @@
         <p id="reports-filter-summary" class="reports-visually-hidden reports-filter-summary" aria-live="polite"></p>
 
         <section class="reports-filter-panel" aria-label="Filtros para os relatórios">
-          <div class="reports-filter-field"><label for="filter-school">Escola</label><select id="filter-school"><option value="">Todas as escolas</option></select></div>
+          <div class="reports-filter-field" hidden><label for="filter-school">Escola</label><select id="filter-school"><option value="">Todas as escolas</option></select></div>
           <div class="reports-filter-field"><label for="filter-class">Turma</label><select id="filter-class"><option value="">Todas as turmas</option></select></div>
           <div class="reports-filter-field"><label for="filter-student">Estudante</label><select id="filter-student"><option value="">Todos os estudantes</option></select></div>
           <div class="reports-filter-field"><label for="filter-period">Período</label><select id="filter-period"><option value="">Todos</option><option value="outubro/2026">Outubro de 2026</option><option value="setembro/2026">Setembro de 2026 (sem dados na prévia)</option></select></div>

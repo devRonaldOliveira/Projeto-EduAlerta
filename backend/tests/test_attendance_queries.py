@@ -6,7 +6,9 @@ import pytest
 
 from app.services.attendance_service import InvalidAttendancePeriodError, classify_attendance
 from app.services.attendance_query_service import AttendanceQueryService
+import pytest
 
+pytestmark = pytest.mark.usefixtures("authenticated_user")
 
 class FakeAttendanceRepository:
     def active_student_period_totals(self, db, *, class_id, start_date, end_date):

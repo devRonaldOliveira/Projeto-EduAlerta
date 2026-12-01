@@ -25,11 +25,20 @@ from app.services.attendance_service import (
     InactiveStudentAttendanceError,
     InvalidAttendancePeriodError,
 )
+from app.core.dependencies import CurrentUser, get_current_user
 
+router = APIRouter(
+    prefix="/attendance",
+    tags=["attendance"],
+    dependencies=[Depends(get_current_user)],
+)
 
-router = APIRouter(prefix="/attendance", tags=["attendance"])
 DbSession = Annotated[Session, Depends(get_db)]
-class_attendance_router = APIRouter(tags=["attendance"])
+
+class_attendance_router = APIRouter(
+    tags=["attendance"],
+    dependencies=[Depends(get_current_user)],
+)
 
 """Rotas de registro de frequência."""
 
@@ -40,7 +49,11 @@ class_attendance_router = APIRouter(tags=["attendance"])
     status_code=status.HTTP_201_CREATED,
     summary="Registra frequência diária",
 )
-def create_attendance(payload: AttendanceCreate, db: DbSession) -> AttendanceResponse:
+def create_attendance(
+    payload: AttendanceCreate,
+    db: DbSession,
+    current_user: CurrentUser,
+) -> AttendanceResponse:
     """Cria um lançamento diário sem alterar registros existentes."""
 
     try:
@@ -51,6 +64,7 @@ def create_attendance(payload: AttendanceCreate, db: DbSession) -> AttendanceRes
             classes_scheduled=payload.classes_scheduled,
             classes_attended=payload.classes_attended,
             notes=payload.notes,
+            recorded_by=current_user.id,
         )
     except AttendanceStudentNotFoundError as exc:
         raise HTTPException(
